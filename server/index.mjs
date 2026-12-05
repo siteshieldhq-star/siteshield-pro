@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import express from 'express';
@@ -10,11 +10,14 @@ import {
   checkScanQuota,
   createLicenseWorkspace,
   deleteSite,
+  getAnalyticsSummary,
   getSettings,
   getSites,
   getWorkspaceUsage,
   hasProcessedStripeEvent,
+  recordPageView,
   recordProcessedStripeEvent,
+  recordScanStat,
   saveScan,
   updatePlan,
   updateSettings,
@@ -211,6 +214,7 @@ app.post('/api/scan', async (req, res) => {
   try {
     const report = await scanWebsite(url);
     saveScan(report, workspaceKey);
+    recordScanStat();
     const usage = getWorkspaceUsage(workspaceKey);
     res.status(200).json({ ...report, usage });
   } catch (err) {
@@ -332,6 +336,27 @@ app.post('/api/checkout', (req, res) => {
     usage,
     message: `Workspace switched to the ${plan.toUpperCase()} plan (${billingCycle}).`,
   });
+});
+
+app.post('/api/analytics/pageview', (req, res) => {
+  try {
+    const rawPath = typeof req.body?.path === 'string' ? req.body.path : '/';
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const ua = req.headers['user-agent'] || '';
+    const visitorHash = createHash('sha256').update(`${ip}|${ua}`).digest('hex');
+    recordPageView({ path: rawPath, visitorHash });
+    res.status(200).json({ ok: true });
+  } catch {
+    res.status(500).json({ error: 'Unable to record page view.' });
+  }
+});
+
+app.get('/api/analytics', (_req, res) => {
+  try {
+    res.json(getAnalyticsSummary());
+  } catch {
+    res.status(500).json({ error: 'Unable to load analytics.' });
+  }
 });
 
 // Serve built Vite frontend in production / `npm start`

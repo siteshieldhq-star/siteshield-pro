@@ -186,6 +186,32 @@ function currentMonthKey() {
   return new Date().toISOString().slice(0, 7);
 }
 
+function currentDateKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function createDefaultAnalytics() {
+  return {
+    totalPageViews: 0,
+    uniqueVisitors: 0,
+    daily: {},
+    paths: {},
+    visitorHashes: [],
+  };
+}
+
+function normalizeAnalytics(raw) {
+  const base = createDefaultAnalytics();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    totalPageViews: Number(raw.totalPageViews) || 0,
+    uniqueVisitors: Number(raw.uniqueVisitors) || 0,
+    daily: raw.daily && typeof raw.daily === 'object' && !Array.isArray(raw.daily) ? raw.daily : {},
+    paths: raw.paths && typeof raw.paths === 'object' && !Array.isArray(raw.paths) ? raw.paths : {},
+    visitorHashes: Array.isArray(raw.visitorHashes) ? raw.visitorHashes.slice(-1000) : [],
+  };
+}
+
 function createDefaultWorkspace(overrides = {}) {
   return {
     settings: { ...DEFAULT_SETTINGS, ...(overrides.settings || {}) },
@@ -205,6 +231,7 @@ function ensureDb() {
         default: createDefaultWorkspace({ settings: { ...DEFAULT_SETTINGS, plan: 'free' } }),
       },
       processedEvents: [],
+      analytics: createDefaultAnalytics(),
     };
     writeFileSync(DB_PATH, JSON.stringify(initial, null, 2), 'utf8');
   }
@@ -226,6 +253,7 @@ function readDb() {
         }),
       },
       processedEvents: Array.isArray(parsed.processedEvents) ? parsed.processedEvents.slice(-500) : [],
+      analytics: normalizeAnalytics(parsed.analytics),
     };
     writeFileSync(DB_PATH, JSON.stringify(migrated, null, 2), 'utf8');
     return migrated;
@@ -238,6 +266,10 @@ function readDb() {
   }
   if (!Array.isArray(parsed.processedEvents)) {
     parsed.processedEvents = [];
+    dirty = true;
+  }
+  if (!parsed.analytics || typeof parsed.analytics !== 'object') {
+    parsed.analytics = createDefaultAnalytics();
     dirty = true;
   }
   if (dirty) {
@@ -470,5 +502,104 @@ export function activateWorkspace(key) {
     workspaceKey: trimmed,
     settings: { ...DEFAULT_SETTINGS, ...(ws.settings || {}) },
     usage: { used, limit, month },
+  };
+}
+
+function normalizeTrackPath(rawPath) {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) return '/';
+  const cleaned = rawPath.trim().split('?')[0].slice(0, 200);
+  return cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
+}
+
+export function recordPageView({ path = '/', visitorHash = '' } = {}) {
+  const db = readDb();
+  const analytics = normalizeAnalytics(db.analytics);
+  const dateKey = currentDateKey();
+  const normalizedPath = normalizeTrackPath(path);
+
+  analytics.totalPageViews += 1;
+
+  const existingDay = analytics.daily[dateKey] || { views: 0, scans: 0 };
+  analytics.daily[dateKey] = {
+    views: (Number(existingDay.views) || 0) + 1,
+    scans: Number(existingDay.scans) || 0,
+  };
+
+  analytics.paths[normalizedPath] = (Number(analytics.paths[normalizedPath]) || 0) + 1;
+
+  if (typeof visitorHash === 'string' && visitorHash.trim()) {
+    const hash = visitorHash.trim();
+    if (!analytics.visitorHashes.includes(hash)) {
+      analytics.uniqueVisitors += 1;
+      analytics.visitorHashes = [...analytics.visitorHashes, hash].slice(-1000);
+    }
+  }
+
+  db.analytics = analytics;
+  writeDb(db);
+  return { ok: true };
+}
+
+export function recordScanStat() {
+  const db = readDb();
+  const analytics = normalizeAnalytics(db.analytics);
+  const dateKey = currentDateKey();
+
+  const existingDay = analytics.daily[dateKey] || { views: 0, scans: 0 };
+  analytics.daily[dateKey] = {
+    views: Number(existingDay.views) || 0,
+    scans: (Number(existingDay.scans) || 0) + 1,
+  };
+
+  db.analytics = analytics;
+  writeDb(db);
+}
+
+export function getAnalyticsSummary() {
+  const db = readDb();
+  const analytics = normalizeAnalytics(db.analytics);
+  const todayKey = currentDateKey();
+
+  const workspaceScans = Object.values(db.workspaces || {}).reduce(
+    (sum, ws) => sum + (Array.isArray(ws?.sites) ? ws.sites.length : 0),
+    0
+  );
+  const dailyScansTotal = Object.values(analytics.daily || {}).reduce(
+    (sum, day) => sum + (Number(day?.scans) || 0),
+    0
+  );
+  const totalScans = Math.max(workspaceScans, dailyScansTotal);
+
+  const todayEntry = analytics.daily[todayKey] || { views: 0, scans: 0 };
+
+  const last14Days = [];
+  const now = new Date();
+  for (let i = 13; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    const key = d.toISOString().slice(0, 10);
+    const entry = analytics.daily[key] || { views: 0, scans: 0 };
+    last14Days.push({
+      date: key,
+      views: Number(entry.views) || 0,
+      scans: Number(entry.scans) || 0,
+    });
+  }
+
+  const topPaths = Object.entries(analytics.paths || {})
+    .map(([path, views]) => ({ path, views: Number(views) || 0 }))
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 10);
+
+  return {
+    totalPageViews: analytics.totalPageViews,
+    uniqueVisitors: analytics.uniqueVisitors,
+    totalScans,
+    today: {
+      date: todayKey,
+      views: Number(todayEntry.views) || 0,
+      scans: Number(todayEntry.scans) || 0,
+    },
+    last14Days,
+    topPaths,
   };
 }

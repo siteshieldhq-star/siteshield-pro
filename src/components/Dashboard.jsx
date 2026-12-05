@@ -20,6 +20,9 @@ import {
   Sparkles,
   FileSpreadsheet,
   KeyRound,
+  Award,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { downloadWhiteLabelReport, printWhiteLabelReport } from '../utils/reportHtml.js';
 
@@ -130,6 +133,7 @@ export default function Dashboard({
   const [urlInput, setUrlInput] = useState('');
   const [severityFilter, setSeverityFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [badgeCopied, setBadgeCopied] = useState(false);
 
   const [formSettings, setFormSettings] = useState(settings);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -422,6 +426,73 @@ export default function Dashboard({
                   <ScoreGauge label="Technical SEO" score={activeReport.scores?.seo ?? 0} icon={Search} />
                   <ScoreGauge label="Privacy / GDPR" score={activeReport.scores?.privacy ?? 0} icon={Lock} />
                 </div>
+
+                {/* SiteShield 90+ Verified Embeddable Badge */}
+                {(() => {
+                  const isVerified90 = (activeReport.overallScore ?? 0) >= 90;
+                  const badgeSnippet = `<a href="https://siteshield-pro.onrender.com" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;background:#0f172a;border:1px solid #10b981;color:#ecfdf5;font-family:system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;text-decoration:none;"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:#10b981;"></span>Audited by SiteShield Pro — 90+ Verified</a>`;
+
+                  return (
+                    <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5">
+                      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <Award className={`h-4 w-4 ${isVerified90 ? 'text-emerald-400' : 'text-amber-400'}`} />
+                            <h3 className="text-sm font-bold text-white">SiteShield 90+ Verified Badge</h3>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                                isVerified90
+                                  ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                                  : 'border border-amber-500/30 bg-amber-500/10 text-amber-300'
+                              }`}
+                            >
+                              {isVerified90 ? 'Eligible (90+)' : `Preview (${activeReport.overallScore}/100)`}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-400">
+                            {isVerified90
+                              ? 'This domain scored 90+! Embed this verified trust badge in your client footer.'
+                              : `Score is ${activeReport.overallScore}/100 (90+ required for live verification). Preview the badge below and re-scan after fixing issues.`}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                          {/* Live Badge Preview */}
+                          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/60 bg-slate-950 px-3.5 py-2 text-xs font-semibold text-emerald-50 shadow-sm">
+                            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                            <span>Audited by SiteShield Pro — 90+ Verified</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(badgeSnippet);
+                                setBadgeCopied(true);
+                                setTimeout(() => setBadgeCopied(false), 2000);
+                              } catch {
+                                // Ignore clipboard failure
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                          >
+                            {badgeCopied ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" />
+                                <span>Copied HTML!</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>Copy HTML Badge</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Issue Filters */}
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-3.5">

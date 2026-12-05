@@ -10,10 +10,24 @@ HelloMe,DE (Berlin),https://hellome.studio/,hello@hellome.studio,52,"Missing CSP
 This Is Hello,CA (Toronto),https://thisishello.com/,letschat@thisishello.com,66,"20 Images Missing alt, 2 Form Labels, Missing CSP, Meta Desc",Sent,2026-12-05,2026-12-08
 Ebow Digital,IE (Dublin),https://ebowdigital.com/,hello@ebowdigital.com,72,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent,2026-12-05,2026-12-08
 Web Video Digital,AU (Melbourne),https://webvideodigital.com.au/,info@webvideodigital.com.au,76,"Missing CSP, HSTS, X-Frame-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
-Flo Web Design,IE (Dublin),https://flowebdesign.ie/,hello@flowebdesign.ie,80,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent,2026-12-05,2026-12-08
+Flo Web Design,IE (Dublin),https://flowebdesign.ie/,hello@flowebdesign.ie,80,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Bounced (550 Spam Filter),2026-12-05,2026-12-08
 Redefine Web,US (NY/LA),https://redefineweb.com/,hello@redefineweb.com,81,"Missing CSP, HSTS, X-Frame-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
 Coast Creative,US (LA),https://coastcreative.studio/,hello@coastcreative.studio,81,"Missing CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
 WebKingdom,AU (Sydney),https://webkingdom.com.au/,hello@webkingdom.com.au,81,"Missing CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
 HelloDigital,DE (Berlin),https://hellodigital.com/,hey@hellodigital.com,82,"Missing CSP, X-Frame-Options, Referrer-Policy, Canonical",Sent,2026-12-05,2026-12-08
-Web Design Agency Dublin,IE (Dublin),https://webdesignagencydublin.ie/,info@webdesignagencydublin.ie,85,"Missing CSP, HSTS, X-Frame-Options, Cookie Banner",Sent,2026-12-05,2026-12-08
+Web Design Agency Dublin,IE (Dublin),https://webdesignagencydublin.ie/,info@webdesignagencydublin.ie,85,"Missing CSP, HSTS, X-Frame-Options, Cookie Banner",Bounced (550 Relay Error),2026-12-05,2026-12-08
 Kraken Digital,AU (Melbourne),https://krakendigital.com.au/,hello@krakendigital.com.au,88,"Missing CSP, Skipped Heading Hierarchy",Sent,2026-12-05,2026-12-08
+Web Miami,US (Miami),https://webmiami.com/,hello@webmiami.com,57,"Missing CSP, <h1>, 1 Image alt, 9 Form Labels",Sent (No-Link),2026-12-05,2026-12-08
+Alt Creative,US (Austin),https://alt-creative.com/,hello@alt-creative.com,60,"Missing CSP, 1 Image alt, HSTS, X-Frame-Options",Sent (No-Link),2026-12-05,2026-12-08
+Monkeyman Agency,DE (Germany),https://monkeyman.agency/,hello@monkeyman.agency,67,"Missing CSP, 1 Form Label, HSTS, X-Frame-Options",Sent (No-Link),2026-12-05,2026-12-08
+Charle Agency,UK (London),https://www.charle.co.uk/,hello@charle.co.uk,67,"Missing CSP, 3 Form Labels, HSTS, X-Frame-Options",Sent (No-Link),2026-12-05,2026-12-08
+Mojo Media,US (Boston),https://mojo-agency.com/,hey@mojo-agency.com,72,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent (No-Link),2026-12-05,2026-12-08
+Trepoly,US (Denver),https://trepoly.com/,hello@trepoly.com,75,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent (No-Link),2026-12-05,2026-12-08
+NEWMEDIA,US (Miami),https://newmedia.com/,hello@newmedia.com,75,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent (No-Link),2026-12-05,2026-12-08
+Vertes Design,PL (Warsaw),https://vertesdesign.pl/,biuro@vertesdesign.pl,83,"Missing CSP, HSTS, 2 Links Lack Text, Heading Skip",Sent (No-Link),2026-12-05,2026-12-08
+G2 Digital,UK (Edinburgh),https://gsquareddigital.co.uk/,hello@gsquareddigital.co.uk,83,"Missing CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy",Sent (No-Link),2026-12-05,2026-12-08
+Pagano Media,US (Boston),https://paganomedia.com/,emma@paganomedia.com,85,"Missing CSP, Referrer-Policy, Heading Skip, Cookie Banner",Sent (No-Link),2026-12-05,2026-12-08
+WebDesign Miami,US (Miami),https://webdesign-miami.com/,hello@webdesign-miami.com,88,"Missing CSP, Referrer-Policy, Cookie Banner",Sent (No-Link),2026-12-05,2026-12-08
+Shopindev,UK/EU,https://shopindev.com/,hello@shopindev.com,89,"Missing CSP, No Privacy Policy Link",Sent (No-Link),2026-12-05,2026-12-08
+DoodleWeb,US (Seattle),https://doodleweb.io/,info@doodleweb.io,90,"Missing CSP, X-Frame-Options",Sent (No-Link),2026-12-05,2026-12-08
+Studio Dialect,UK (Manchester),https://studiodialect.com/,hello@studiodialect.com,90,"Missing CSP, Skipped Heading Hierarchy",Sent (No-Link),2026-12-05,2026-12-08

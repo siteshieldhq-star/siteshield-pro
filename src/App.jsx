@@ -1,10 +1,30 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, KeyRound, Mail, Sparkles, X } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import LandingPage from './components/LandingPage.jsx';
 import Dashboard from './components/Dashboard.jsx';
+import BenchmarkPage from './components/BenchmarkPage.jsx';
+import SeoToolPage, { SEO_TOOLS } from './components/SeoToolPage.jsx';
+import StatsModal from './components/StatsModal.jsx';
 
 const WORKSPACE_STORAGE_KEY = 'siteshield_workspace_key';
+const DEFAULT_DOC_TITLE = 'SiteShield Pro — White-Label Website Audit & Compliance SaaS';
+
+function normalizeRoutePath(pathname) {
+  if (!pathname || pathname === '/') return '/';
+  const trimmed = pathname.replace(/\/+$/, '');
+  if (trimmed === '/benchmark' || trimmed === '/dashboard' || SEO_TOOLS[trimmed]) {
+    return trimmed;
+  }
+  return '/';
+}
+
+function viewFromPath(path) {
+  if (path === '/dashboard') return 'dashboard';
+  if (path === '/benchmark') return 'benchmark';
+  if (SEO_TOOLS[path]) return 'tool';
+  return 'landing';
+}
 
 function getStoredWorkspaceKey() {
   try {
@@ -15,7 +35,10 @@ function getStoredWorkspaceKey() {
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState('landing');
+  const [currentPath, setCurrentPath] = useState(() => normalizeRoutePath(window.location.pathname));
+  const [activeView, setActiveView] = useState(() => viewFromPath(normalizeRoutePath(window.location.pathname)));
+  const [statsModalOpen, setStatsModalOpen] = useState(false);
+  const lastTrackedPathRef = useRef(null);
   const [workspaceKey, setWorkspaceKey] = useState(getStoredWorkspaceKey);
   const [sites, setSites] = useState([]);
   const [selectedSiteId, setSelectedSiteId] = useState(null);
@@ -80,6 +103,65 @@ export default function App() {
   }, [loadWorkspaceData]);
 
   useEffect(() => {
+    const handlePopState = () => {
+      const nextPath = normalizeRoutePath(window.location.pathname);
+      setCurrentPath(nextPath);
+      setActiveView(viewFromPath(nextPath));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateTo = useCallback((targetPath) => {
+    const normalized = normalizeRoutePath(targetPath);
+    if (window.location.pathname !== normalized) {
+      window.history.pushState({}, '', normalized);
+    }
+    setCurrentPath(normalized);
+    setActiveView(viewFromPath(normalized));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleSetActiveView = useCallback(
+    (view) => {
+      if (view === 'dashboard') {
+        navigateTo('/dashboard');
+      } else if (view === 'benchmark') {
+        navigateTo('/benchmark');
+      } else {
+        navigateTo('/');
+      }
+    },
+    [navigateTo]
+  );
+
+  useEffect(() => {
+    if (activeView === 'tool' && SEO_TOOLS[currentPath]) {
+      document.title = SEO_TOOLS[currentPath].documentTitle;
+    } else if (activeView === 'benchmark') {
+      document.title = '2026 Web Agency Security & Compliance Benchmark | SiteShield Pro';
+    } else if (activeView === 'dashboard') {
+      document.title = 'Agency Dashboard | SiteShield Pro';
+    } else {
+      document.title = DEFAULT_DOC_TITLE;
+    }
+  }, [activeView, currentPath]);
+
+  useEffect(() => {
+    const pathToTrack = currentPath || '/';
+    if (lastTrackedPathRef.current === pathToTrack) return;
+    lastTrackedPathRef.current = pathToTrack;
+
+    fetch('/api/analytics/pageview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: pathToTrack }),
+    }).catch(() => {
+      // Ignore analytics network errors
+    });
+  }, [currentPath]);
+
+  useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('checkout') === 'success') {
@@ -139,7 +221,7 @@ export default function App() {
       setCheckoutNotice(
         `Workspace ${data.workspaceKey} activated (${(data.settings?.plan || 'pro').toUpperCase()} plan).`
       );
-      setActiveView('dashboard');
+      handleSetActiveView('dashboard');
     } catch {
       setLicenseError('Network error while activating license key.');
     } finally {
@@ -176,7 +258,7 @@ export default function App() {
       setSites((prev) => [report, ...prev]);
       setSelectedSiteId(report.id);
       if (openDashboardOnSuccess) {
-        setActiveView('dashboard');
+        handleSetActiveView('dashboard');
       }
       return true;
     } catch {
@@ -246,13 +328,16 @@ export default function App() {
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <Navbar
         activeView={activeView}
-        setActiveView={setActiveView}
+        currentPath={currentPath}
+        setActiveView={handleSetActiveView}
+        onNavigate={navigateTo}
         settings={settings}
         workspaceKey={workspaceKey}
         onOpenLicenseModal={() => {
           setLicenseError('');
           setLicenseModalOpen(true);
         }}
+        onOpenStatsModal={() => setStatsModalOpen(true)}
       />
 
       {checkoutSuccessBanner && (
@@ -402,17 +487,41 @@ export default function App() {
         </div>
       )}
 
-      {activeView === 'landing' ? (
+      {activeView === 'landing' && (
         <LandingPage
           onRunScan={handleRunScan}
           scanning={scanning}
           scanError={scanError}
-          onOpenDashboard={() => setActiveView('dashboard')}
+          onOpenDashboard={() => handleSetActiveView('dashboard')}
           onCheckout={handleCheckout}
           checkoutLoadingPlan={checkoutLoadingPlan}
           currentPlan={settings.plan}
         />
-      ) : (
+      )}
+
+      {activeView === 'benchmark' && (
+        <BenchmarkPage
+          onRunScan={handleRunScan}
+          scanning={scanning}
+          scanError={scanError}
+          onNavigate={navigateTo}
+        />
+      )}
+
+      {activeView === 'tool' && (
+        <SeoToolPage
+          routePath={currentPath}
+          onNavigate={navigateTo}
+          onRunScan={handleRunScan}
+          scanning={scanning}
+          scanError={scanError}
+          onCheckout={handleCheckout}
+          checkoutLoadingPlan={checkoutLoadingPlan}
+          currentPlan={settings.plan}
+        />
+      )}
+
+      {activeView === 'dashboard' && (
         <Dashboard
           sites={sites}
           selectedSiteId={selectedSiteId}
@@ -433,6 +542,79 @@ export default function App() {
           checkoutLoadingPlan={checkoutLoadingPlan}
         />
       )}
+
+      <footer className="border-t border-slate-800/80 bg-slate-950/90 py-10">
+        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-4 sm:px-6 md:flex-row md:items-center lg:px-8">
+          <div>
+            <div className="text-sm font-bold text-white">SiteShield Pro</div>
+            <p className="mt-1 text-xs text-slate-400">
+              White-Label Website Accessibility, Security, Privacy &amp; SEO Audit SaaS
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+            <a
+              href="/benchmark"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/benchmark');
+              }}
+              className="hover:text-white"
+            >
+              2026 Benchmark
+            </a>
+            <a
+              href="/tools/csp-checker"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/tools/csp-checker');
+              }}
+              className="hover:text-white"
+            >
+              CSP Checker
+            </a>
+            <a
+              href="/tools/wcag-checker"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/tools/wcag-checker');
+              }}
+              className="hover:text-white"
+            >
+              WCAG Checker
+            </a>
+            <a
+              href="/tools/gdpr-scanner"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/tools/gdpr-scanner');
+              }}
+              className="hover:text-white"
+            >
+              GDPR Scanner
+            </a>
+            <a
+              href="/tools/seo-audit"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/tools/seo-audit');
+              }}
+              className="hover:text-white"
+            >
+              SEO Audit
+            </a>
+            <button
+              type="button"
+              onClick={() => setStatsModalOpen(true)}
+              className="font-medium text-emerald-400 hover:text-emerald-300"
+            >
+              Traffic Stats
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      <StatsModal isOpen={statsModalOpen} onClose={() => setStatsModalOpen(false)} />
     </div>
   );
 }
