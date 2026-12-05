@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import express from 'express';
 import cors from 'cors';
@@ -369,12 +369,92 @@ app.get('/api/analytics', (req, res) => {
   }
 });
 
+const BASE_SITE_URL = 'https://siteshield-pro.onrender.com';
+
+const ROUTE_SEO = {
+  '/': {
+    title: 'SiteShield Pro — White-Label Website Audit & Compliance SaaS for Agencies',
+    description:
+      'Run 3-second website audits covering WCAG Accessibility, Security Headers (CSP, HSTS), GDPR Privacy, and Technical SEO. Export white-label HTML & PDF client reports.',
+  },
+  '/benchmark': {
+    title: '2026 Web Agency Security & WCAG Benchmark — SiteShield Pro',
+    description:
+      'Live benchmark of 32 web agencies across the UK, US, EU & Australia: 93% missing CSP headers, 55% missing HSTS, and 25% with WCAG form/alt issues.',
+  },
+  '/tools/csp-checker': {
+    title: 'Free CSP & Security Headers Checker (Webflow, WordPress, Shopify) — SiteShield Pro',
+    description:
+      'Test any website for Content-Security-Policy (CSP), HSTS, X-Frame-Options, and X-Content-Type-Options in 3 seconds with copy-paste fix snippets.',
+  },
+  '/tools/wcag-checker': {
+    title: 'Free WCAG Accessibility Quick-Check & Alt/Form Label Scanner — SiteShield Pro',
+    description:
+      'Scan any URL for missing alt attributes, unlabeled form inputs, missing html lang, and heading hierarchy issues for WCAG & EAA compliance.',
+  },
+  '/tools/gdpr-scanner': {
+    title: 'Free GDPR & Privacy Policy Website Scanner — SiteShield Pro',
+    description:
+      'Check any website for privacy policy links, cookie consent banner indicators, HTTPS enforcement, and Referrer-Policy privacy headers.',
+  },
+  '/tools/seo-audit': {
+    title: 'Free Technical SEO Meta, Canonical & Heading Checker — SiteShield Pro',
+    description:
+      'Audit title tags, meta descriptions, canonical links, H1 structure, OpenGraph tags, and mobile viewport configuration in 3 seconds.',
+  },
+};
+
+function escapeHtmlAttr(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 // Serve built Vite frontend in production / `npm start`
 if (existsSync(DIST_DIR)) {
-  app.use(express.static(DIST_DIR));
+  const indexHtmlPath = resolve(DIST_DIR, 'index.html');
+  const rawIndexHtml = existsSync(indexHtmlPath) ? readFileSync(indexHtmlPath, 'utf8') : '';
+
+  app.use(express.static(DIST_DIR, { index: false }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
-    res.sendFile(resolve(DIST_DIR, 'index.html'));
+    if (!rawIndexHtml) return res.sendFile(indexHtmlPath);
+
+    const seo = ROUTE_SEO[req.path] || ROUTE_SEO['/'];
+    const canonicalUrl = `${BASE_SITE_URL}${req.path === '/' ? '' : req.path}`;
+    const jsonLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'SiteShield Pro',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      url: canonicalUrl,
+      description: seo.description,
+      offers: {
+        '@type': 'Offer',
+        price: '49.00',
+        priceCurrency: 'USD',
+      },
+    });
+
+    const metaBlock = [
+      `<title>${escapeHtmlAttr(seo.title)}</title>`,
+      `<meta name="description" content="${escapeHtmlAttr(seo.description)}" />`,
+      `<link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />`,
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:title" content="${escapeHtmlAttr(seo.title)}" />`,
+      `<meta property="og:description" content="${escapeHtmlAttr(seo.description)}" />`,
+      `<meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />`,
+      `<script type="application/ld+json">${jsonLd}</script>`,
+    ].join('\n    ');
+
+    const html = rawIndexHtml
+      .replace(/<title>[\s\S]*?<\/title>/i, metaBlock)
+      .replace(/<meta\s+name="description"[\s\S]*?\/>/i, '');
+
+    res.type('html').send(html);
   });
 }
 
