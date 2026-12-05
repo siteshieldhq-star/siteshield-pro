@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+data/
+*.log
+stripe_backup_code.txt
+*backup_code*

@@ -1,0 +1,595 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Globe,
+  Loader2,
+  Trash2,
+  Download,
+  Printer,
+  AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
+  Shield,
+  Accessibility,
+  Search,
+  Lock,
+  Settings,
+  LayoutList,
+  ExternalLink,
+  Clock,
+  Save,
+  Sparkles,
+} from 'lucide-react';
+import { downloadWhiteLabelReport, printWhiteLabelReport } from '../utils/reportHtml.js';
+
+function scoreTone(score) {
+  if (score >= 85) return { text: 'text-emerald-400', ring: 'border-emerald-500/40 bg-emerald-500/10', bar: 'bg-emerald-500' };
+  if (score >= 65) return { text: 'text-amber-400', ring: 'border-amber-500/40 bg-amber-500/10', bar: 'bg-amber-500' };
+  return { text: 'text-rose-400', ring: 'border-rose-500/40 bg-rose-500/10', bar: 'bg-rose-500' };
+}
+
+function ScoreGauge({ label, score, icon: Icon }) {
+  const tone = scoreTone(score);
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+      <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <span>{label}</span>
+        <Icon className="h-4 w-4 text-slate-500" />
+      </div>
+      <div className="mt-3 flex items-baseline gap-1.5">
+        <span className={`text-3xl font-extrabold ${tone.text}`}>{score}</span>
+        <span className="text-xs text-slate-500">/100</span>
+      </div>
+      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+        <div className={`h-full rounded-full transition-all ${tone.bar}`} style={{ width: `${score}%` }} />
+      </div>
+    </div>
+  );
+}
+
+const BRAND_PRESETS = ['#6366f1', '#10b981', '#0ea5e9', '#8b5cf6', '#f43f5e', '#f59e0b'];
+
+export default function Dashboard({
+  sites,
+  selectedSiteId,
+  onSelectSite,
+  onRunScan,
+  scanning,
+  scanError,
+  onDeleteSite,
+  settings,
+  onSaveSettings,
+  onCheckout,
+  checkoutLoadingPlan,
+}) {
+  const [tab, setTab] = useState('reports');
+  const [urlInput, setUrlInput] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+
+  const [formSettings, setFormSettings] = useState(settings);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
+
+  useEffect(() => {
+    setFormSettings(settings);
+  }, [settings]);
+
+  const activeReport = useMemo(() => {
+    if (!sites.length) return null;
+    return sites.find((s) => s.id === selectedSiteId) || sites[0];
+  }, [sites, selectedSiteId]);
+
+  const filteredIssues = useMemo(() => {
+    if (!activeReport?.issues) return [];
+    return activeReport.issues.filter((issue) => {
+      if (severityFilter !== 'all' && issue.severity !== severityFilter) return false;
+      if (categoryFilter !== 'all' && issue.category !== categoryFilter) return false;
+      return true;
+    });
+  }, [activeReport, severityFilter, categoryFilter]);
+
+  const handleScanSubmit = async (e) => {
+    e.preventDefault();
+    if (!urlInput.trim()) return;
+    const ok = await onRunScan(urlInput.trim());
+    if (ok) {
+      setUrlInput('');
+      setTab('reports');
+    }
+  };
+
+  const handleSettingsSubmit = async (e) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    setSettingsSavedMsg('');
+    await onSaveSettings(formSettings);
+    setSavingSettings(false);
+    setSettingsSavedMsg('White-label settings saved.');
+    setTimeout(() => setSettingsSavedMsg(''), 3000);
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      {/* Top Bar: Scanner + Tab Switcher */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 lg:flex-row lg:items-center lg:justify-between">
+        <form onSubmit={handleScanSubmit} className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex flex-1 items-center gap-2.5 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 py-2.5 focus-within:border-indigo-500">
+            <Globe className="h-4 w-4 shrink-0 text-slate-400" />
+            <input
+              type="text"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="Audit any live URL (e.g. https://vercel.com)"
+              aria-label="Website URL to audit"
+              className="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={scanning}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+          >
+            {scanning ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Scanning...</span>
+              </>
+            ) : (
+              <span>Scan Website</span>
+            )}
+          </button>
+        </form>
+
+        <div className="flex items-center gap-2 border-t border-slate-800 pt-3 lg:border-t-0 lg:pt-0">
+          <button
+            type="button"
+            onClick={() => setTab('reports')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
+              tab === 'reports' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <LayoutList className="h-4 w-4" />
+            <span>Audits ({sites.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('settings')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
+              tab === 'settings' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Settings className="h-4 w-4" />
+            <span>White-Label Settings</span>
+          </button>
+        </div>
+      </div>
+
+      {scanError && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{scanError}</span>
+        </div>
+      )}
+
+      {tab === 'reports' ? (
+        sites.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-12 text-center">
+            <Globe className="mx-auto h-10 w-10 text-slate-600" />
+            <h3 className="mt-4 text-lg font-semibold text-white">No scanned sites yet</h3>
+            <p className="mt-1 text-sm text-slate-400">Enter any URL above to run your first live compliance audit.</p>
+          </div>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Monitored Sites Sidebar */}
+            <aside className="space-y-3 lg:col-span-4">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Monitored Sites &amp; History
+                </h2>
+                <span className="text-xs text-slate-500">{sites.length} reports</span>
+              </div>
+
+              <div className="max-h-[720px] space-y-2.5 overflow-y-auto pr-1">
+                {sites.map((site) => {
+                  const isActive = activeReport?.id === site.id;
+                  const tone = scoreTone(site.overallScore);
+                  return (
+                    <div
+                      key={site.id}
+                      onClick={() => onSelectSite(site.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') onSelectSite(site.id);
+                      }}
+                      className={`group cursor-pointer rounded-2xl border p-4 transition ${
+                        isActive
+                          ? 'border-indigo-500/60 bg-slate-900 shadow-lg shadow-indigo-950/30'
+                          : 'border-slate-800/90 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/80'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold text-white">{site.hostname}</div>
+                          <div className="mt-0.5 truncate text-xs text-slate-400">{site.url}</div>
+                        </div>
+                        <div className={`shrink-0 rounded-xl border px-2.5 py-1 text-sm font-bold ${tone.ring} ${tone.text}`}>
+                          {site.overallScore}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {new Date(site.scannedAt).toLocaleDateString()}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-rose-400">{site.counts?.critical ?? 0} crit</span>
+                          <span className="text-amber-400">{site.counts?.warning ?? 0} warn</span>
+                          <button
+                            type="button"
+                            title="Delete report"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteSite(site.id);
+                            }}
+                            className="rounded-md p-1 text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
+
+            {/* Detailed Report View */}
+            {activeReport && (
+              <main className="space-y-6 lg:col-span-8">
+                {/* Report Header Card */}
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h1 className="truncate text-2xl font-bold text-white">{activeReport.hostname}</h1>
+                        <a
+                          href={activeReport.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-slate-400 hover:text-indigo-400"
+                          title="Open live URL"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      </div>
+                      <p className="mt-1 truncate text-sm text-slate-400">{activeReport.pageTitle}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                        <span className="rounded-md bg-slate-800 px-2 py-1 font-mono text-slate-300">
+                          HTTP {activeReport.httpStatus}
+                        </span>
+                        <span className="rounded-md bg-slate-800 px-2 py-1 font-mono text-slate-300">
+                          {activeReport.responseTimeMs} ms
+                        </span>
+                        <span
+                          className={`rounded-md px-2 py-1 font-medium ${
+                            activeReport.isHttps
+                              ? 'bg-emerald-500/10 text-emerald-400'
+                              : 'bg-rose-500/10 text-rose-400'
+                          }`}
+                        >
+                          {activeReport.isHttps ? 'HTTPS Secured' : 'No HTTPS'}
+                        </span>
+                        <span>Scanned {new Date(activeReport.scannedAt).toLocaleString()}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-4">
+                      <div className="text-right">
+                        <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Overall</div>
+                        <div className={`text-4xl font-extrabold ${scoreTone(activeReport.overallScore).text}`}>
+                          {activeReport.overallScore}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* White-Label Export Actions */}
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4">
+                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                      <span
+                        className="inline-block h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: settings.brandColor }}
+                      />
+                      <span>
+                        White-labeled as <strong className="text-slate-200">{settings.agencyName}</strong>
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => printWhiteLabelReport(activeReport, settings)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        <span>Print / Save PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => downloadWhiteLabelReport(activeReport, settings)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Download White-Label HTML</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Category Gauges */}
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <ScoreGauge label="Accessibility" score={activeReport.scores?.accessibility ?? 0} icon={Accessibility} />
+                  <ScoreGauge label="Security" score={activeReport.scores?.security ?? 0} icon={Shield} />
+                  <ScoreGauge label="Technical SEO" score={activeReport.scores?.seo ?? 0} icon={Search} />
+                  <ScoreGauge label="Privacy / GDPR" score={activeReport.scores?.privacy ?? 0} icon={Lock} />
+                </div>
+
+                {/* Issue Filters */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-3.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { id: 'all', label: `All (${activeReport.issues?.length ?? 0})` },
+                      { id: 'critical', label: `Critical (${activeReport.counts?.critical ?? 0})` },
+                      { id: 'warning', label: `Warnings (${activeReport.counts?.warning ?? 0})` },
+                      { id: 'pass', label: `Passed (${activeReport.counts?.pass ?? 0})` },
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSeverityFilter(item.id)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          severityFilter === item.id
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-800/80 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    aria-label="Filter by audit category"
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value="all">All Categories</option>
+                    <option value="accessibility">Accessibility</option>
+                    <option value="security">Security</option>
+                    <option value="seo">Technical SEO</option>
+                    <option value="privacy">Privacy &amp; GDPR</option>
+                  </select>
+                </div>
+
+                {/* Issues List */}
+                <div className="space-y-3">
+                  {filteredIssues.length === 0 ? (
+                    <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
+                      No findings match the selected filter.
+                    </div>
+                  ) : (
+                    filteredIssues.map((issue) => {
+                      const isCritical = issue.severity === 'critical';
+                      const isWarning = issue.severity === 'warning';
+                      return (
+                        <div
+                          key={issue.id}
+                          className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 transition hover:border-slate-700"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="flex items-start gap-3">
+                              {isCritical ? (
+                                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+                              ) : isWarning ? (
+                                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                              ) : (
+                                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                              )}
+                              <div>
+                                <h3 className="text-sm font-semibold text-white sm:text-base">{issue.title}</h3>
+                                <p className="mt-1 text-sm text-slate-400">{issue.description}</p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                                {issue.category}
+                              </span>
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                                  isCritical
+                                    ? 'bg-rose-500/15 text-rose-300'
+                                    : isWarning
+                                      ? 'bg-amber-500/15 text-amber-300'
+                                      : 'bg-emerald-500/15 text-emerald-300'
+                                }`}
+                              >
+                                {issue.severity}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-3.5 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
+                            <span className="font-semibold text-indigo-400">Fix: </span>
+                            {issue.fix}
+                          </div>
+
+                          {issue.evidence && (
+                            <div className="mt-2 truncate font-mono text-[11px] text-slate-500">
+                              Evidence: {issue.evidence}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </main>
+            )}
+          </div>
+        )
+      ) : (
+        /* White-Label Settings Tab */
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form
+            onSubmit={handleSettingsSubmit}
+            className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-7"
+          >
+            <div>
+              <h2 className="text-xl font-bold text-white">White-Label Agency Branding</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Customize how exported HTML &amp; PDF client reports appear to your clients.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="agencyName" className="block text-sm font-medium text-slate-300">
+                  Agency Name
+                </label>
+                <input
+                  id="agencyName"
+                  type="text"
+                  value={formSettings.agencyName || ''}
+                  onChange={(e) => setFormSettings({ ...formSettings, agencyName: e.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="contactEmail" className="block text-sm font-medium text-slate-300">
+                  Client Support / Audit Email
+                </label>
+                <input
+                  id="contactEmail"
+                  type="email"
+                  value={formSettings.contactEmail || ''}
+                  onChange={(e) => setFormSettings({ ...formSettings, contactEmail: e.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="customDomain" className="block text-sm font-medium text-slate-300">
+                  Custom Reporting Domain
+                </label>
+                <input
+                  id="customDomain"
+                  type="text"
+                  value={formSettings.customDomain || ''}
+                  onChange={(e) => setFormSettings({ ...formSettings, customDomain: e.target.value })}
+                  placeholder="reports.youragency.com"
+                  className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-300">Brand Accent Color</label>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <input
+                    type="color"
+                    value={formSettings.brandColor || '#6366f1'}
+                    onChange={(e) => setFormSettings({ ...formSettings, brandColor: e.target.value })}
+                    className="h-10 w-12 cursor-pointer rounded-lg border border-slate-700 bg-slate-950 p-1"
+                  />
+                  {BRAND_PRESETS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => setFormSettings({ ...formSettings, brandColor: hex })}
+                      className={`h-7 w-7 rounded-full border-2 transition ${
+                        formSettings.brandColor === hex ? 'scale-110 border-white' : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                      title={hex}
+                    />
+                  ))}
+                  <span className="font-mono text-xs text-slate-400">{formSettings.brandColor}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+              >
+                {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                <span>Save White-Label Settings</span>
+              </button>
+              {settingsSavedMsg && <span className="text-sm font-medium text-emerald-400">{settingsSavedMsg}</span>}
+            </div>
+          </form>
+
+          {/* Live Preview + Plan Card */}
+          <div className="space-y-6 lg:col-span-5">
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Report Header Preview
+              </div>
+              <div
+                className="mt-4 rounded-xl p-5 text-white shadow-lg"
+                style={{ backgroundColor: formSettings.brandColor || '#6366f1' }}
+              >
+                <div className="text-[10px] font-bold uppercase tracking-widest opacity-85">
+                  {formSettings.agencyName || 'Your Agency'} — Compliance Audit
+                </div>
+                <div className="mt-1 text-xl font-extrabold">client-website.com</div>
+                <div className="mt-1 text-xs opacity-90">Contact: {formSettings.contactEmail || 'you@agency.com'}</div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Active Subscription</div>
+                  <div className="mt-1 flex items-center gap-2 text-lg font-bold text-white">
+                    <Sparkles className="h-4 w-4 text-indigo-400" />
+                    <span className="uppercase">{settings.plan || 'pro'} Plan</span>
+                  </div>
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-slate-400">
+                Switch plans anytime to unlock custom reporting domains and unlimited client monitoring.
+              </p>
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                {['free', 'pro', 'scale'].map((p) => {
+                  const active = settings.plan === p;
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      disabled={active || checkoutLoadingPlan === p}
+                      onClick={() => onCheckout(p)}
+                      className={`rounded-xl py-2 text-xs font-semibold uppercase transition ${
+                        active
+                          ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                      }`}
+                    >
+                      {checkoutLoadingPlan === p ? '...' : p}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
