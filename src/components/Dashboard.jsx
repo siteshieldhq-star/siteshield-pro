@@ -23,6 +23,9 @@ import {
   Award,
   Copy,
   Check,
+  Share2,
+  Users,
+  Code2,
 } from 'lucide-react';
 import { downloadWhiteLabelReport, printWhiteLabelReport } from '../utils/reportHtml.js';
 
@@ -134,6 +137,10 @@ export default function Dashboard({
   const [severityFilter, setSeverityFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [badgeCopied, setBadgeCopied] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [widgetCopied, setWidgetCopied] = useState(false);
+  const [leads, setLeads] = useState([]);
+  const [leadsLoading, setLeadsLoading] = useState(false);
 
   const [formSettings, setFormSettings] = useState(settings);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -142,6 +149,28 @@ export default function Dashboard({
   useEffect(() => {
     setFormSettings(settings);
   }, [settings]);
+
+  useEffect(() => {
+    if (tab !== 'leads') return;
+    let active = true;
+    setLeadsLoading(true);
+    fetch('/api/leads', {
+      headers: { 'x-workspace-key': workspaceKey || 'default' },
+    })
+      .then((res) => (res.ok ? res.json() : { leads: [] }))
+      .then((data) => {
+        if (active) setLeads(Array.isArray(data.leads) ? data.leads : []);
+      })
+      .catch(() => {
+        if (active) setLeads([]);
+      })
+      .finally(() => {
+        if (active) setLeadsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab, workspaceKey]);
 
   const activeReport = useMemo(() => {
     if (!sites.length) return null;
@@ -235,6 +264,16 @@ export default function Dashboard({
           </button>
           <button
             type="button"
+            onClick={() => setTab('leads')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
+              tab === 'leads' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Users className="h-4 w-4 text-emerald-400" />
+            <span>Lead Widget</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('settings')}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition ${
               tab === 'settings' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
@@ -253,7 +292,119 @@ export default function Dashboard({
         </div>
       )}
 
-      {tab === 'reports' ? (
+      {tab === 'leads' ? (
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-6">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Code2 className="h-5 w-5 text-indigo-400" />
+                  <h2 className="text-xl font-bold text-white">Embeddable Agency Lead-Gen Widget</h2>
+                </div>
+                <p className="mt-1 text-sm text-slate-400">
+                  Paste this snippet on your agency homepage or landing page to capture warm client audit leads.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const embedCode = `<div id="siteshield-audit-widget" data-key="${workspaceKey || 'default'}"></div>\n<script src="https://siteshield-pro.onrender.com/widget.js" async></script>`;
+                  try {
+                    await navigator.clipboard.writeText(embedCode);
+                    setWidgetCopied(true);
+                    setTimeout(() => setWidgetCopied(false), 2000);
+                  } catch {
+                    // Ignore clipboard error
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-500"
+              >
+                {widgetCopied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Embed Code Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Copy Embed Snippet</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <pre className="mt-4 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-indigo-200">
+              <code>{`<div id="siteshield-audit-widget" data-key="${workspaceKey || 'default'}"></div>\n<script src="https://siteshield-pro.onrender.com/widget.js" async></script>`}</code>
+            </pre>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-6">
+            <h3 className="text-lg font-bold text-white">Captured Leads ({leads.length})</h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Prospects who ran an audit via your embedded widget appear here automatically.
+            </p>
+
+            {leadsLoading ? (
+              <div className="flex items-center gap-2 py-8 text-sm text-slate-400">
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+                <span>Loading captured leads...</span>
+              </div>
+            ) : leads.length === 0 ? (
+              <div className="mt-4 rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-8 text-center text-sm text-slate-400">
+                No widget leads captured yet. Embed the snippet above or test{' '}
+                <a
+                  href={`/embed?key=${encodeURIComponent(workspaceKey || 'default')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-indigo-400 hover:underline"
+                >
+                  your live widget
+                </a>
+                .
+              </div>
+            ) : (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead className="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+                    <tr>
+                      <th className="pb-3 pr-4">Work Email</th>
+                      <th className="pb-3 pr-4">Audited Domain</th>
+                      <th className="pb-3 pr-4">Score</th>
+                      <th className="pb-3 pr-4">Date</th>
+                      <th className="pb-3 text-right">Report</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {leads.map((lead) => (
+                      <tr key={lead.id} className="hover:bg-slate-800/30">
+                        <td className="py-3 pr-4 font-medium text-white">{lead.leadEmail}</td>
+                        <td className="py-3 pr-4 font-mono text-slate-300">{lead.hostname}</td>
+                        <td className={`py-3 pr-4 font-bold ${scoreTone(lead.score).text}`}>
+                          {lead.score}/100
+                        </td>
+                        <td className="py-3 pr-4 text-slate-400">
+                          {new Date(lead.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="py-3 text-right">
+                          <a
+                            href={`/r/${encodeURIComponent(lead.publicId)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-indigo-400 hover:text-indigo-300"
+                          >
+                            <span>Open</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : tab === 'reports' ? (
         sites.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-12 text-center">
             <Globe className="mx-auto h-10 w-10 text-slate-600" />
@@ -390,6 +541,33 @@ export default function Dashboard({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const shareUrl = `${window.location.origin}/r/${encodeURIComponent(activeReport.publicId || activeReport.id)}`;
+                          try {
+                            await navigator.clipboard.writeText(shareUrl);
+                            setShareCopied(true);
+                            setTimeout(() => setShareCopied(false), 2000);
+                          } catch {
+                            // Ignore clipboard error
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+                        title="Copy public shareable audit link"
+                      >
+                        {shareCopied ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Link Copied!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Share2 className="h-3.5 w-3.5" />
+                            <span>Copy Share Link</span>
+                          </>
+                        )}
+                      </button>
                       <button
                         type="button"
                         onClick={() => downloadSitesCsv(sites)}

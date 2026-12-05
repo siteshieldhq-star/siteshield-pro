@@ -11,6 +11,8 @@ import {
   createLicenseWorkspace,
   deleteSite,
   getAnalyticsSummary,
+  getLeads,
+  getPublicReport,
   getSettings,
   getSites,
   getWorkspaceUsage,
@@ -19,6 +21,7 @@ import {
   recordProcessedStripeEvent,
   recordScanStat,
   saveScan,
+  saveWidgetLead,
   updatePlan,
   updateSettings,
   validateWorkspaceKey,
@@ -29,9 +32,11 @@ const PORT = Number(process.env.PORT) || 3000;
 const DIST_DIR = resolve(process.cwd(), 'dist');
 
 app.disable('x-powered-by');
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  if (!req.path.startsWith('/embed')) {
+    res.setHeader('X-Frame-Options', 'DENY');
+  }
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 });
@@ -369,6 +374,118 @@ app.get('/api/analytics', (req, res) => {
   }
 });
 
+app.get('/api/public/reports/:id', (req, res) => {
+  const found = getPublicReport(req.params.id);
+  if (!found) {
+    return res.status(404).json({ error: 'Public audit report not found.' });
+  }
+  return res.json(found);
+});
+
+app.get('/api/leads', (req, res) => {
+  try {
+    const workspaceKey = getWorkspaceKeyFromReq(req);
+    res.json({ leads: getLeads(workspaceKey) });
+  } catch (err) {
+    if (!handleWorkspaceError(res, err)) {
+      res.status(500).json({ error: 'Unable to load captured leads.' });
+    }
+  }
+});
+
+app.post('/api/public/widget-scan', async (req, res) => {
+  const { url, leadEmail, workspaceKey: rawKey } = req.body || {};
+
+  if (typeof leadEmail !== 'string' || !leadEmail.trim() || leadEmail.trim().length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(leadEmail.trim())) {
+    return res.status(400).json({ error: 'Please provide a valid work email address.' });
+  }
+
+  let workspaceKey;
+  try {
+    workspaceKey =
+      typeof rawKey === 'string' && rawKey.trim()
+        ? validateWorkspaceKey(rawKey.trim())
+        : 'default';
+  } catch (err) {
+    return handleWorkspaceError(res, err);
+  }
+
+  const quota = checkScanQuota(workspaceKey);
+  if (!quota.allowed) {
+    return res.status(403).json({
+      error: 'This agency widget has reached its monthly audit quota.',
+      code: 'PLAN_LIMIT_REACHED',
+    });
+  }
+
+  try {
+    const report = await scanWebsite(url);
+    const savedReport = saveScan(report, workspaceKey);
+    recordScanStat();
+    saveWidgetLead({
+      workspaceKey,
+      url: savedReport.url,
+      hostname: savedReport.hostname,
+      leadEmail: leadEmail.trim(),
+      score: savedReport.overallScore,
+      publicId: savedReport.publicId || savedReport.id,
+    });
+    const settings = getSettings(workspaceKey);
+    return res.status(200).json({
+      score: savedReport.overallScore,
+      scores: savedReport.scores,
+      counts: savedReport.counts,
+      hostname: savedReport.hostname,
+      publicId: savedReport.publicId || savedReport.id,
+      plan: settings.plan,
+      agencyName: settings.agencyName,
+    });
+  } catch (err) {
+    const msg = err?.message || 'Unable to scan target URL.';
+    const isValidationError =
+      msg.includes('provide') ||
+      msg.includes('Invalid URL') ||
+      msg.includes('protocol') ||
+      msg.includes('blocked') ||
+      msg.includes('private') ||
+      msg.includes('restricted') ||
+      msg.includes('DNS');
+    return res.status(isValidationError ? 400 : 502).json({ error: msg });
+  }
+});
+
+app.get('/widget.js', (req, res) => {
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+  const host = req.headers['x-forwarded-host'] || req.get('host') || 'siteshield-pro.onrender.com';
+  const origin = `${proto}://${host}`;
+
+  const script = `(function(){
+  var target = document.getElementById('siteshield-audit-widget');
+  var currentScript = document.currentScript;
+  if (!target && currentScript && currentScript.parentElement) {
+    target = document.createElement('div');
+    currentScript.parentElement.insertBefore(target, currentScript);
+  }
+  if (!target) return;
+  var key = target.getAttribute('data-key') || 'default';
+  var iframe = document.createElement('iframe');
+  iframe.src = ${JSON.stringify(origin)} + '/embed?key=' + encodeURIComponent(key);
+  iframe.title = 'Free Website Audit Widget';
+  iframe.style.width = '100%';
+  iframe.style.minHeight = '420px';
+  iframe.style.border = '0';
+  iframe.style.borderRadius = '16px';
+  iframe.style.overflow = 'hidden';
+  iframe.loading = 'lazy';
+  target.innerHTML = '';
+  target.appendChild(iframe);
+})();`;
+
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(script);
+});
+
 const BASE_SITE_URL = 'https://siteshield-pro.onrender.com';
 
 const ROUTE_SEO = {
@@ -402,6 +519,56 @@ const ROUTE_SEO = {
     description:
       'Audit title tags, meta descriptions, canonical links, H1 structure, OpenGraph tags, and mobile viewport configuration in 3 seconds.',
   },
+  '/fix/webflow-csp-header': {
+    title: 'How to Fix Missing CSP Header in Webflow (Copy-Paste Guide) — SiteShield Pro',
+    description:
+      'Step-by-step guide to adding a Content-Security-Policy (CSP) header to Webflow using Cloudflare Transform Rules or meta tags, plus a live CSP scanner.',
+  },
+  '/fix/wordpress-hsts-headers': {
+    title: 'How to Fix Missing HSTS & Security Headers in WordPress (Nginx & Apache) — SiteShield Pro',
+    description:
+      'Copy-paste Nginx, Apache .htaccess, and WordPress snippets to enable Strict-Transport-Security (HSTS) and pass client security audits.',
+  },
+  '/fix/shopify-wcag-alt-text': {
+    title: 'How to Fix Missing Image Alt Text in Shopify for WCAG 2.2 Compliance — SiteShield Pro',
+    description:
+      'Audit your Shopify store for missing img alt attributes and fix Liquid templates to pass WCAG 2.2 accessibility checks.',
+  },
+  '/fix/missing-form-labels-wcag': {
+    title: 'How to Fix Missing Form Labels for WCAG 2.2 AA & EAA Compliance — SiteShield Pro',
+    description:
+      'Detect unlabeled inputs across lead-gen forms and fix them with accessible label and aria-label HTML patterns.',
+  },
+  '/fix/gdpr-cookie-consent-checklist': {
+    title: 'GDPR Cookie Consent & Privacy Policy Checklist for Agencies — SiteShield Pro',
+    description:
+      'Verify Google Consent Mode v2, privacy policy links, and CMP readiness on client websites in 3 seconds.',
+  },
+  '/fix/missing-meta-description-seo': {
+    title: 'How to Fix Missing or Short Meta Descriptions for Technical SEO — SiteShield Pro',
+    description:
+      'Check every landing page for optimal 110–160 character meta descriptions and boost organic search click-through rates.',
+  },
+  '/fix/canonical-tag-duplicate-seo': {
+    title: 'How to Fix Missing Canonical Tags & Duplicate Content in Technical SEO — SiteShield Pro',
+    description:
+      'Detect missing rel="canonical" tags across client websites and prevent duplicate URL indexing issues.',
+  },
+  '/fix/x-frame-options-clickjacking': {
+    title: 'How to Fix Missing X-Frame-Options & Clickjacking Protection — SiteShield Pro',
+    description:
+      'Add X-Frame-Options SAMEORIGIN and CSP frame-ancestors headers on Nginx, Apache, and Cloudflare in 2 minutes.',
+  },
+  '/alternatives/seoptimer-alternative': {
+    title: 'Best SEOptimer Alternative for Agencies (4-Pillar Security, WCAG, GDPR & SEO) — SiteShield Pro',
+    description:
+      'Compare SiteShield Pro vs SEOptimer: why agencies switch for CSP/HSTS security headers, WCAG accessibility, GDPR checks, and $49/mo white-label reports.',
+  },
+  '/alternatives/mywebaudit-alternative': {
+    title: 'Best MyWebAudit Alternative for Web Agencies ($49/mo White-Label) — SiteShield Pro',
+    description:
+      'Compare SiteShield Pro vs MyWebAudit: 3-second automated 4-pillar audits, embeddable lead widget, and instant white-label HTML/PDF reports.',
+  },
 };
 
 function escapeHtmlAttr(str) {
@@ -422,7 +589,22 @@ if (existsSync(DIST_DIR)) {
     if (req.path.startsWith('/api')) return next();
     if (!rawIndexHtml) return res.sendFile(indexHtmlPath);
 
-    const seo = ROUTE_SEO[req.path] || ROUTE_SEO['/'];
+    let seo = ROUTE_SEO[req.path] || ROUTE_SEO['/'];
+    if (req.path.startsWith('/r/')) {
+      const reportId = decodeURIComponent(req.path.slice(3)).split('/')[0];
+      const found = getPublicReport(reportId);
+      if (found?.report) {
+        const r = found.report;
+        const agencySuffix =
+          found.branding?.plan && found.branding.plan !== 'free' && found.branding.agencyName
+            ? found.branding.agencyName
+            : 'SiteShield Pro';
+        seo = {
+          title: `${r.hostname} scored ${r.overallScore}/100 — ${r.counts?.critical ?? 0} Critical Gaps | ${agencySuffix}`,
+          description: `4-pillar website audit for ${r.hostname}: Accessibility ${r.scores?.accessibility ?? 0}/100, Security ${r.scores?.security ?? 0}/100, SEO ${r.scores?.seo ?? 0}/100, Privacy ${r.scores?.privacy ?? 0}/100.`,
+        };
+      }
+    }
     const canonicalUrl = `${BASE_SITE_URL}${req.path === '/' ? '' : req.path}`;
     const jsonLd = JSON.stringify({
       '@context': 'https://schema.org',

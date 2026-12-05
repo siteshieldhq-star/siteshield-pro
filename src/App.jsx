@@ -5,6 +5,10 @@ import LandingPage from './components/LandingPage.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import BenchmarkPage from './components/BenchmarkPage.jsx';
 import SeoToolPage, { SEO_TOOLS } from './components/SeoToolPage.jsx';
+import PublicReportPage from './components/PublicReportPage.jsx';
+import EmbedWidgetPage from './components/EmbedWidgetPage.jsx';
+import FixGuidePage from './components/FixGuidePage.jsx';
+import { FIX_GUIDES } from './data/fixGuides.js';
 import StatsModal from './components/StatsModal.jsx';
 
 const WORKSPACE_STORAGE_KEY = 'siteshield_workspace_key';
@@ -13,7 +17,14 @@ const DEFAULT_DOC_TITLE = 'SiteShield Pro — White-Label Website Audit & Compli
 function normalizeRoutePath(pathname) {
   if (!pathname || pathname === '/') return '/';
   const trimmed = pathname.replace(/\/+$/, '');
-  if (trimmed === '/benchmark' || trimmed === '/dashboard' || SEO_TOOLS[trimmed]) {
+  if (
+    trimmed === '/benchmark' ||
+    trimmed === '/dashboard' ||
+    trimmed === '/embed' ||
+    trimmed.startsWith('/r/') ||
+    SEO_TOOLS[trimmed] ||
+    FIX_GUIDES[trimmed]
+  ) {
     return trimmed;
   }
   return '/';
@@ -22,7 +33,10 @@ function normalizeRoutePath(pathname) {
 function viewFromPath(path) {
   if (path === '/dashboard') return 'dashboard';
   if (path === '/benchmark') return 'benchmark';
+  if (path === '/embed') return 'embed';
+  if (path.startsWith('/r/')) return 'publicReport';
   if (SEO_TOOLS[path]) return 'tool';
+  if (FIX_GUIDES[path]) return 'fixGuide';
   return 'landing';
 }
 
@@ -141,11 +155,15 @@ export default function App() {
   useEffect(() => {
     if (activeView === 'tool' && SEO_TOOLS[currentPath]) {
       document.title = SEO_TOOLS[currentPath].documentTitle;
+    } else if (activeView === 'fixGuide' && FIX_GUIDES[currentPath]) {
+      document.title = FIX_GUIDES[currentPath].seoTitle;
     } else if (activeView === 'benchmark') {
       document.title = '2026 Web Agency Security & Compliance Benchmark | SiteShield Pro';
     } else if (activeView === 'dashboard') {
       document.title = 'Agency Dashboard | SiteShield Pro';
-    } else {
+    } else if (activeView === 'embed') {
+      document.title = 'Free Website Audit Widget | SiteShield Pro';
+    } else if (activeView !== 'publicReport') {
       document.title = DEFAULT_DOC_TITLE;
     }
   }, [activeView, currentPath]);
@@ -326,6 +344,10 @@ export default function App() {
       setCheckoutLoadingPlan(null);
     }
   };
+
+  if (activeView === 'embed') {
+    return <EmbedWidgetPage />;
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -520,6 +542,26 @@ export default function App() {
           onCheckout={handleCheckout}
           checkoutLoadingPlan={checkoutLoadingPlan}
           currentPlan={settings.plan}
+        />
+      )}
+
+      {activeView === 'fixGuide' && (
+        <FixGuidePage
+          routePath={currentPath}
+          onNavigate={navigateTo}
+          onRunScan={handleRunScan}
+          scanning={scanning}
+          scanError={scanError}
+          onCheckout={handleCheckout}
+          checkoutLoadingPlan={checkoutLoadingPlan}
+          currentPlan={settings.plan}
+        />
+      )}
+
+      {activeView === 'publicReport' && (
+        <PublicReportPage
+          reportId={decodeURIComponent(currentPath.slice(3)).split('/')[0]}
+          onNavigate={navigateTo}
         />
       )}
 

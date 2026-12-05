@@ -217,6 +217,7 @@ function createDefaultWorkspace(overrides = {}) {
     settings: { ...DEFAULT_SETTINGS, ...(overrides.settings || {}) },
     monthlyScans: overrides.monthlyScans || { month: currentMonthKey(), count: 0 },
     sites: Array.isArray(overrides.sites) ? overrides.sites : SEED_SITES,
+    leads: Array.isArray(overrides.leads) ? overrides.leads : [],
   };
 }
 
@@ -376,12 +377,64 @@ export function saveScan(report, workspaceKey = 'default') {
   const ws = db.workspaces[key];
   const existing = ws.sites || [];
   const plan = ws.settings?.plan || DEFAULT_SETTINGS.plan;
-  const updated = [report, ...existing];
+  const publicId = report.publicId || String(report.id).replace(/[^a-zA-Z0-9._-]/g, '-');
+  const savedReport = { ...report, publicId };
+  const updated = [savedReport, ...existing];
   ws.sites = plan === 'scale' ? updated : updated.slice(0, 50);
   const monthly = getNormalizedMonthlyScans(ws);
   ws.monthlyScans = { month: monthly.month, count: monthly.count + 1 };
   writeDb(db);
-  return report;
+  return savedReport;
+}
+
+export function getPublicReport(publicId) {
+  if (typeof publicId !== 'string' || !publicId.trim()) return null;
+  const target = publicId.trim();
+  const db = readDb();
+
+  for (const ws of Object.values(db.workspaces || {})) {
+    const sites = Array.isArray(ws?.sites) ? ws.sites : [];
+    const found = sites.find((s) => s.publicId === target || s.id === target);
+    if (found) {
+      const settings = { ...DEFAULT_SETTINGS, ...(ws.settings || {}) };
+      return {
+        report: found,
+        branding: {
+          agencyName: settings.agencyName,
+          brandColor: settings.brandColor,
+          contactEmail: settings.contactEmail,
+          plan: settings.plan,
+        },
+      };
+    }
+  }
+  return null;
+}
+
+export function getLeads(workspaceKey = 'default') {
+  const db = readDb();
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  const ws = db.workspaces[key];
+  return Array.isArray(ws.leads) ? ws.leads : [];
+}
+
+export function saveWidgetLead({ workspaceKey = 'default', url, hostname, leadEmail, score, publicId }) {
+  const db = readDb();
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  const ws = db.workspaces[key];
+  const existing = Array.isArray(ws.leads) ? ws.leads : [];
+  const lead = {
+    id: `lead-${Date.now()}-${randomBytes(4).toString('hex')}`,
+    url,
+    hostname,
+    leadEmail,
+    score: Number(score) || 0,
+    publicId,
+    createdAt: new Date().toISOString(),
+  };
+  ws.leads = [lead, ...existing].slice(0, 500);
+  writeDb(db);
+  return lead;
 }
 
 export function deleteSite(id, workspaceKey = 'default') {
