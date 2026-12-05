@@ -32,6 +32,7 @@ export default function StatsModal({ isOpen, onClose }) {
       setAdminKey(activeAdminKey);
       try {
         sessionStorage.setItem('siteshield_admin_key', activeAdminKey);
+        localStorage.setItem('siteshield_is_admin', '1');
       } catch {
         // ignore storage errors
       }

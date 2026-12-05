@@ -170,6 +170,18 @@ export default function App() {
 
   useEffect(() => {
     const pathToTrack = currentPath || '/';
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('admin') === '1' || pathToTrack === '/admin') {
+        localStorage.setItem('siteshield_is_admin', '1');
+        return;
+      }
+      if (localStorage.getItem('siteshield_is_admin') === '1') {
+        return;
+      }
+    } catch {
+      // Ignore storage errors
+    }
     if (lastTrackedPathRef.current === pathToTrack) return;
     lastTrackedPathRef.current = pathToTrack;
 
