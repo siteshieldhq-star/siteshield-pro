@@ -1,4 +1,4 @@
-import { ShieldCheck, LayoutDashboard, Sparkles, ArrowRight, KeyRound, BarChart3, Award } from 'lucide-react';
+import { ShieldCheck, LayoutDashboard, Sparkles, ArrowRight, KeyRound, Award } from 'lucide-react';
 
 export default function Navbar({
   activeView,
@@ -8,7 +8,6 @@ export default function Navbar({
   settings,
   workspaceKey,
   onOpenLicenseModal,
-  onOpenStatsModal,
 }) {
   const planLabel = (settings?.plan || 'free').toUpperCase();
   const hasLicense = workspaceKey && workspaceKey !== 'default';
@@ -39,16 +38,6 @@ export default function Navbar({
         </button>
 
         <nav className="flex items-center gap-1.5 sm:gap-2.5">
-          <button
-            type="button"
-            onClick={onOpenStatsModal}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white"
-            title="Traffic & Growth Analytics"
-          >
-            <BarChart3 className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="hidden lg:inline">Traffic</span>
-          </button>
-
           <button
             type="button"
             onClick={() => (onNavigate ? onNavigate('/benchmark') : setActiveView('benchmark'))}

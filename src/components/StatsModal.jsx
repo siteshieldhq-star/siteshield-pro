@@ -2,32 +2,52 @@ import { useCallback, useEffect, useState } from 'react';
 import { BarChart3, Eye, Globe, Loader2, RefreshCw, ShieldCheck, Users, X, Zap } from 'lucide-react';
 
 export default function StatsModal({ isOpen, onClose }) {
+  const [adminKey, setAdminKey] = useState(() => {
+    try {
+      return sessionStorage.getItem('siteshield_admin_key') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [keyInput, setKeyInput] = useState('');
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const fetchAnalytics = useCallback(async () => {
+  const fetchAnalytics = useCallback(async (overrideKey) => {
+    const activeAdminKey = (overrideKey ?? adminKey).trim();
+    if (!activeAdminKey) return;
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/analytics');
+      const res = await fetch('/api/analytics', {
+        headers: { 'x-admin-key': activeAdminKey },
+      });
       if (!res.ok) {
-        throw new Error('Failed to load analytics');
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Access denied');
       }
       const data = await res.json();
       setStats(data);
-    } catch {
-      setError('Unable to load traffic analytics right now.');
+      setAdminKey(activeAdminKey);
+      try {
+        sessionStorage.setItem('siteshield_admin_key', activeAdminKey);
+      } catch {
+        // ignore storage errors
+      }
+    } catch (err) {
+      setStats(null);
+      setError(err?.message || 'Unable to load traffic analytics.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [adminKey]);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchAnalytics();
+    if (isOpen && adminKey) {
+      fetchAnalytics(adminKey);
     }
-  }, [isOpen, fetchAnalytics]);
+  }, [isOpen, adminKey, fetchAnalytics]);
 
   if (!isOpen) return null;
 
@@ -86,10 +106,48 @@ export default function StatsModal({ isOpen, onClose }) {
             <Loader2 className="mr-2 h-5 w-5 animate-spin text-indigo-400" />
             Loading analytics...
           </div>
-        ) : error ? (
-          <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">
-            {error}
-          </div>
+        ) : !stats ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              fetchAnalytics(keyInput);
+            }}
+            className="mt-5 space-y-4"
+          >
+            <p className="text-sm text-slate-300">
+              Enter your private <code className="rounded bg-slate-800 px-1.5 py-0.5 text-indigo-300">ADMIN_KEY</code>{' '}
+              to view internal traffic and audit stats.
+            </p>
+            <input
+              type="password"
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+              placeholder="Admin Key"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+              autoFocus
+            />
+            {error && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+                {error}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+              >
+                Close
+              </button>
+              <button
+                type="submit"
+                disabled={!keyInput.trim() || loading}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                Unlock Stats
+              </button>
+            </div>
+          </form>
         ) : (
           <div className="mt-5 space-y-6">
             {/* KPI Grid */}

@@ -351,7 +351,17 @@ app.post('/api/analytics/pageview', (req, res) => {
   }
 });
 
-app.get('/api/analytics', (_req, res) => {
+app.get('/api/analytics', (req, res) => {
+  const adminKey = process.env.ADMIN_KEY;
+  if (!adminKey) {
+    return res.status(403).json({ error: 'Admin analytics key is not configured.' });
+  }
+  const provided = typeof req.headers['x-admin-key'] === 'string' ? req.headers['x-admin-key'] : '';
+  const expectedBuf = Buffer.from(adminKey, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length || !timingSafeEqual(expectedBuf, providedBuf)) {
+    return res.status(403).json({ error: 'Forbidden.' });
+  }
   try {
     res.json(getAnalyticsSummary());
   } catch {

@@ -37,7 +37,10 @@ function getStoredWorkspaceKey() {
 export default function App() {
   const [currentPath, setCurrentPath] = useState(() => normalizeRoutePath(window.location.pathname));
   const [activeView, setActiveView] = useState(() => viewFromPath(normalizeRoutePath(window.location.pathname)));
-  const [statsModalOpen, setStatsModalOpen] = useState(false);
+  const [statsModalOpen, setStatsModalOpen] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('admin') === '1' || window.location.pathname === '/admin';
+  });
   const lastTrackedPathRef = useRef(null);
   const [workspaceKey, setWorkspaceKey] = useState(getStoredWorkspaceKey);
   const [sites, setSites] = useState([]);
@@ -337,7 +340,6 @@ export default function App() {
           setLicenseError('');
           setLicenseModalOpen(true);
         }}
-        onOpenStatsModal={() => setStatsModalOpen(true)}
       />
 
       {checkoutSuccessBanner && (
@@ -603,13 +605,6 @@ export default function App() {
             >
               SEO Audit
             </a>
-            <button
-              type="button"
-              onClick={() => setStatsModalOpen(true)}
-              className="font-medium text-emerald-400 hover:text-emerald-300"
-            >
-              Traffic Stats
-            </button>
           </div>
         </div>
       </footer>
