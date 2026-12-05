@@ -112,7 +112,11 @@ app.post('/api/checkout', (req, res) => {
     return res.status(400).json({ error: 'Invalid billing cycle. Must be monthly or annual.' });
   }
 
-  const stripeCheckoutUrl = process.env.STRIPE_CHECKOUT_URL;
+  const stripeUrlByPlan = {
+    pro: process.env.STRIPE_PRO_CHECKOUT_URL || process.env.STRIPE_CHECKOUT_URL,
+    scale: process.env.STRIPE_SCALE_CHECKOUT_URL || process.env.STRIPE_CHECKOUT_URL,
+  };
+  const stripeCheckoutUrl = stripeUrlByPlan[plan];
   if (stripeCheckoutUrl) {
     return res.json({
       mode: 'stripe',
