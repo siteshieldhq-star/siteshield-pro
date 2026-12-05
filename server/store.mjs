@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS = {
   brandColor: '#6366f1',
   contactEmail: 'audits@apexdigital.io',
   customDomain: 'reports.apexdigital.io',
-  plan: 'pro',
+  plan: 'free',
 };
 
 const SEED_SITES = [
