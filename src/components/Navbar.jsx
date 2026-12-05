@@ -1,7 +1,8 @@
-import { ShieldCheck, LayoutDashboard, Sparkles, ArrowRight } from 'lucide-react';
+import { ShieldCheck, LayoutDashboard, Sparkles, ArrowRight, KeyRound } from 'lucide-react';
 
-export default function Navbar({ activeView, setActiveView, settings }) {
-  const planLabel = (settings?.plan || 'pro').toUpperCase();
+export default function Navbar({ activeView, setActiveView, settings, workspaceKey, onOpenLicenseModal }) {
+  const planLabel = (settings?.plan || 'free').toUpperCase();
+  const hasLicense = workspaceKey && workspaceKey !== 'default';
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
@@ -30,6 +31,20 @@ export default function Navbar({ activeView, setActiveView, settings }) {
         <nav className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
+            onClick={onOpenLicenseModal}
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition sm:text-sm ${
+              hasLicense
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+            title={hasLicense ? `Active workspace: ${workspaceKey}` : 'Enter license key'}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{hasLicense ? 'License Active' : 'License Key'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveView('landing')}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
               activeView === 'landing'
@@ -38,7 +53,7 @@ export default function Navbar({ activeView, setActiveView, settings }) {
             }`}
           >
             <Sparkles className="h-4 w-4 text-indigo-400" />
-            <span>Overview &amp; Pricing</span>
+            <span className="hidden md:inline">Overview &amp; Pricing</span>
           </button>
 
           <button

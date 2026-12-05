@@ -1,0 +1,19 @@
+Agency,Market,Website,Email,Audit Score,Key Flagged Issues,Status,Sent Date,Follow-up Date
+ViDesigns,UK (London),https://videsigns.co.uk/,sales@videsigns.uk,51,"Missing CSP, <html lang>, <h1>, Privacy Policy",Sent,2026-12-05,2026-12-08
+Fhoke,UK (London),https://www.fhoke.com/,hello@fhoke.com,72,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent,2026-12-05,2026-12-08
+Fourmeta,UK (London),https://www.fourmeta.com/,info@fourmeta.com,73,"Missing CSP, 5 Form Inputs Missing Labels, X-Frame-Options",Sent,2026-12-05,2026-12-08
+Tinybox Creative,UK,https://tinyboxcreative.co.uk/,hello@tinyboxcreative.co.uk,73,"Missing <h1>, Meta Description, Canonical, Privacy Policy",Sent,2026-12-05,2026-12-08
+Lightflows,UK (London/Surrey),https://www.lightflows.co.uk/,hello@lightflows.co.uk,77,"Missing CSP, X-Frame-Options, Privacy Policy",Sent,2026-12-05,2026-12-08
+Splitpixel,UK (Huddersfield),https://www.splitpixel.co.uk/,hello@splitpixel.co.uk,80,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent,2026-12-05,2026-12-08
+Shrink Studio,UK (London),https://www.shrink.studio/,ben@shrink.studio,86,"Missing CSP, X-Frame-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
+HelloMe,DE (Berlin),https://hellome.studio/,hello@hellome.studio,52,"Missing CSP, <h1>, Meta Description, Privacy Policy",Sent,2026-12-05,2026-12-08
+This Is Hello,CA (Toronto),https://thisishello.com/,letschat@thisishello.com,66,"20 Images Missing alt, 2 Form Labels, Missing CSP, Meta Desc",Sent,2026-12-05,2026-12-08
+Ebow Digital,IE (Dublin),https://ebowdigital.com/,hello@ebowdigital.com,72,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent,2026-12-05,2026-12-08
+Web Video Digital,AU (Melbourne),https://webvideodigital.com.au/,info@webvideodigital.com.au,76,"Missing CSP, HSTS, X-Frame-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
+Flo Web Design,IE (Dublin),https://flowebdesign.ie/,hello@flowebdesign.ie,80,"Missing CSP, HSTS, X-Frame-Options, X-Content-Type-Options",Sent,2026-12-05,2026-12-08
+Redefine Web,US (NY/LA),https://redefineweb.com/,hello@redefineweb.com,81,"Missing CSP, HSTS, X-Frame-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
+Coast Creative,US (LA),https://coastcreative.studio/,hello@coastcreative.studio,81,"Missing CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
+WebKingdom,AU (Sydney),https://webkingdom.com.au/,hello@webkingdom.com.au,81,"Missing CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy",Sent,2026-12-05,2026-12-08
+HelloDigital,DE (Berlin),https://hellodigital.com/,hey@hellodigital.com,82,"Missing CSP, X-Frame-Options, Referrer-Policy, Canonical",Sent,2026-12-05,2026-12-08
+Web Design Agency Dublin,IE (Dublin),https://webdesignagencydublin.ie/,info@webdesignagencydublin.ie,85,"Missing CSP, HSTS, X-Frame-Options, Cookie Banner",Sent,2026-12-05,2026-12-08
+Kraken Digital,AU (Melbourne),https://krakendigital.com.au/,hello@krakendigital.com.au,88,"Missing CSP, Skipped Heading Hierarchy",Sent,2026-12-05,2026-12-08

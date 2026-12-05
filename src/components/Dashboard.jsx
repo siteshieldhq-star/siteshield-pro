@@ -18,8 +18,70 @@ import {
   Clock,
   Save,
   Sparkles,
+  FileSpreadsheet,
+  KeyRound,
 } from 'lucide-react';
 import { downloadWhiteLabelReport, printWhiteLabelReport } from '../utils/reportHtml.js';
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function downloadSitesCsv(sites) {
+  const headers = [
+    'Hostname',
+    'URL',
+    'Page Title',
+    'Scanned At',
+    'HTTP Status',
+    'Response Time (ms)',
+    'HTTPS',
+    'Overall Score',
+    'Accessibility Score',
+    'Security Score',
+    'SEO Score',
+    'Privacy Score',
+    'Critical Issues',
+    'Warnings',
+    'Passed Checks',
+  ];
+
+  const rows = (sites || []).map((site) => [
+    site.hostname,
+    site.url,
+    site.pageTitle || '',
+    site.scannedAt,
+    site.httpStatus,
+    site.responseTimeMs,
+    site.isHttps ? 'Yes' : 'No',
+    site.overallScore,
+    site.scores?.accessibility ?? 0,
+    site.scores?.security ?? 0,
+    site.scores?.seo ?? 0,
+    site.scores?.privacy ?? 0,
+    site.counts?.critical ?? 0,
+    site.counts?.warning ?? 0,
+    site.counts?.pass ?? 0,
+  ]);
+
+  const csvContent = [headers, ...rows]
+    .map((row) => row.map(escapeCsvCell).join(','))
+    .join('\r\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `siteshield-audits-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 
 function scoreTone(score) {
   if (score >= 85) return { text: 'text-emerald-400', ring: 'border-emerald-500/40 bg-emerald-500/10', bar: 'bg-emerald-500' };
@@ -57,6 +119,9 @@ export default function Dashboard({
   scanError,
   onDeleteSite,
   settings,
+  usage,
+  workspaceKey,
+  onOpenLicenseModal,
   onSaveSettings,
   onCheckout,
   checkoutLoadingPlan,
@@ -140,7 +205,20 @@ export default function Dashboard({
           </button>
         </form>
 
-        <div className="flex items-center gap-2 border-t border-slate-800 pt-3 lg:border-t-0 lg:pt-0">
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3 lg:border-t-0 lg:pt-0">
+          <div
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-300"
+            title={`Monthly audit quota (${usage?.month || 'current month'})`}
+          >
+            <span className="text-slate-400">Quota:</span>
+            {usage?.limit === null || settings?.plan === 'scale' ? (
+              <span className="text-emerald-400">Unlimited</span>
+            ) : (
+              <span className={usage?.used >= (usage?.limit ?? 3) ? 'text-rose-400' : 'text-indigo-300'}>
+                {usage?.used ?? 0} / {usage?.limit ?? 3} used
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setTab('reports')}
@@ -308,6 +386,15 @@ export default function Dashboard({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => downloadSitesCsv(sites)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                        title="Download all monitored sites and scores as CSV"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>Export CSV</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => printWhiteLabelReport(activeReport, settings)}
@@ -554,17 +641,29 @@ export default function Dashboard({
             </div>
 
             <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Active Subscription</div>
                   <div className="mt-1 flex items-center gap-2 text-lg font-bold text-white">
                     <Sparkles className="h-4 w-4 text-indigo-400" />
-                    <span className="uppercase">{settings.plan || 'pro'} Plan</span>
+                    <span className="uppercase">{settings.plan || 'free'} Plan</span>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={onOpenLicenseModal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-indigo-400" />
+                  <span>Switch Key</span>
+                </button>
+              </div>
+              <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs">
+                <span className="text-slate-400">Workspace Key</span>
+                <span className="font-mono font-semibold text-slate-200">{workspaceKey || 'default'}</span>
               </div>
               <p className="mt-2 text-xs text-slate-400">
-                Switch plans anytime to unlock custom reporting domains and unlimited client monitoring.
+                Switch plans anytime to unlock higher monthly audit quotas, custom reporting domains, and unlimited client monitoring.
               </p>
               <div className="mt-4 grid grid-cols-3 gap-2">
                 {['free', 'pro', 'scale'].map((p) => {

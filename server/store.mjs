@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
@@ -159,7 +160,7 @@ const SEED_SITES = [
         severity: 'warning',
         title: 'No Cookie Consent Banner Indicators',
         description: 'No cookie policy or consent management mechanism was detected in the initial HTML.',
-        fix: 'If using analytics or ads, deploy a GDPR-compliant Cookie Consent banner.',
+        fix: 'If using analytics, ads, or third-party embeds, deploy a GDPR-compliant Cookie Consent banner.',
         evidence: 'No consent keywords or CMP detected',
       },
       {
@@ -185,6 +186,14 @@ function currentMonthKey() {
   return new Date().toISOString().slice(0, 7);
 }
 
+function createDefaultWorkspace(overrides = {}) {
+  return {
+    settings: { ...DEFAULT_SETTINGS, ...(overrides.settings || {}) },
+    monthlyScans: overrides.monthlyScans || { month: currentMonthKey(), count: 0 },
+    sites: Array.isArray(overrides.sites) ? overrides.sites : SEED_SITES,
+  };
+}
+
 function ensureDb() {
   const dir = dirname(DB_PATH);
   if (!existsSync(dir)) {
@@ -192,9 +201,10 @@ function ensureDb() {
   }
   if (!existsSync(DB_PATH)) {
     const initial = {
-      settings: DEFAULT_SETTINGS,
-      monthlyScans: { month: currentMonthKey(), count: 0 },
-      sites: SEED_SITES,
+      workspaces: {
+        default: createDefaultWorkspace({ settings: { ...DEFAULT_SETTINGS, plan: 'free' } }),
+      },
+      processedEvents: [],
     };
     writeFileSync(DB_PATH, JSON.stringify(initial, null, 2), 'utf8');
   }
@@ -203,7 +213,38 @@ function ensureDb() {
 function readDb() {
   ensureDb();
   const raw = readFileSync(DB_PATH, 'utf8');
-  return JSON.parse(raw);
+  const parsed = JSON.parse(raw);
+
+  // Migrate legacy flat db.json into multi-workspace structure
+  if (!parsed.workspaces || typeof parsed.workspaces !== 'object') {
+    const migrated = {
+      workspaces: {
+        default: createDefaultWorkspace({
+          settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}), plan: 'free' },
+          monthlyScans: parsed.monthlyScans || { month: currentMonthKey(), count: 0 },
+          sites: Array.isArray(parsed.sites) && parsed.sites.length > 0 ? parsed.sites : SEED_SITES,
+        }),
+      },
+      processedEvents: Array.isArray(parsed.processedEvents) ? parsed.processedEvents.slice(-500) : [],
+    };
+    writeFileSync(DB_PATH, JSON.stringify(migrated, null, 2), 'utf8');
+    return migrated;
+  }
+
+  let dirty = false;
+  if (!parsed.workspaces.default) {
+    parsed.workspaces.default = createDefaultWorkspace({ settings: { ...DEFAULT_SETTINGS, plan: 'free' } });
+    dirty = true;
+  }
+  if (!Array.isArray(parsed.processedEvents)) {
+    parsed.processedEvents = [];
+    dirty = true;
+  }
+  if (dirty) {
+    writeFileSync(DB_PATH, JSON.stringify(parsed, null, 2), 'utf8');
+  }
+
+  return parsed;
 }
 
 function writeDb(data) {
@@ -211,60 +252,127 @@ function writeDb(data) {
   writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf8');
 }
 
-function getNormalizedMonthlyScans(db) {
-  const month = currentMonthKey();
-  if (!db.monthlyScans || db.monthlyScans.month !== month) {
-    return { month, count: 0 };
+export class InvalidWorkspaceKeyError extends Error {
+  constructor(message = 'Invalid or expired license key.') {
+    super(message);
+    this.name = 'InvalidWorkspaceKeyError';
+    this.statusCode = 401;
   }
-  return { month, count: Number(db.monthlyScans.count) || 0 };
 }
 
-export function checkScanQuota() {
+function resolveWorkspaceKey(db, workspaceKey) {
+  if (typeof workspaceKey === 'string') {
+    const trimmed = workspaceKey.trim();
+    if (trimmed && trimmed !== 'default') {
+      if (Object.prototype.hasOwnProperty.call(db.workspaces, trimmed)) {
+        return trimmed;
+      }
+      throw new InvalidWorkspaceKeyError('Invalid or expired license key.');
+    }
+  }
+  return 'default';
+}
+
+export function validateWorkspaceKey(workspaceKey) {
   const db = readDb();
-  const plan = db.settings?.plan && PLAN_LIMITS[db.settings.plan] !== undefined ? db.settings.plan : DEFAULT_SETTINGS.plan;
+  return resolveWorkspaceKey(db, workspaceKey);
+}
+
+export function hasProcessedStripeEvent(eventId) {
+  if (typeof eventId !== 'string' || !eventId.trim()) return false;
+  const db = readDb();
+  return Array.isArray(db.processedEvents) && db.processedEvents.includes(eventId.trim());
+}
+
+export function recordProcessedStripeEvent(eventId) {
+  if (typeof eventId !== 'string' || !eventId.trim()) return;
+  const db = readDb();
+  const list = Array.isArray(db.processedEvents) ? db.processedEvents : [];
+  const trimmed = eventId.trim();
+  if (!list.includes(trimmed)) {
+    db.processedEvents = [...list, trimmed].slice(-500);
+    writeDb(db);
+  }
+}
+
+function getNormalizedMonthlyScans(workspace) {
+  const month = currentMonthKey();
+  if (!workspace.monthlyScans || workspace.monthlyScans.month !== month) {
+    return { month, count: 0 };
+  }
+  return { month, count: Number(workspace.monthlyScans.count) || 0 };
+}
+
+function buildUsage(workspace) {
+  const plan =
+    workspace.settings?.plan && PLAN_LIMITS[workspace.settings.plan] !== undefined
+      ? workspace.settings.plan
+      : DEFAULT_SETTINGS.plan;
   const limit = PLAN_LIMITS[plan];
-  const { count: used } = getNormalizedMonthlyScans(db);
+  const { month, count: used } = getNormalizedMonthlyScans(workspace);
   return {
-    allowed: used < limit,
     plan,
-    limit: Number.isFinite(limit) ? limit : null,
     used,
+    limit: Number.isFinite(limit) ? limit : null,
+    month,
+    allowed: used < limit,
   };
 }
 
-export function getSites() {
+export function getWorkspaceUsage(workspaceKey = 'default') {
   const db = readDb();
-  return db.sites || [];
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  const { used, limit, month } = buildUsage(db.workspaces[key]);
+  return { used, limit, month };
 }
 
-export function saveScan(report) {
+export function checkScanQuota(workspaceKey = 'default') {
   const db = readDb();
-  const existing = db.sites || [];
-  // Keep latest scan at top; limit history to 50 items
-  const updated = [report, ...existing].slice(0, 50);
-  db.sites = updated;
-  const monthly = getNormalizedMonthlyScans(db);
-  db.monthlyScans = { month: monthly.month, count: monthly.count + 1 };
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  return buildUsage(db.workspaces[key]);
+}
+
+export function getSites(workspaceKey = 'default') {
+  const db = readDb();
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  return db.workspaces[key].sites || [];
+}
+
+export function saveScan(report, workspaceKey = 'default') {
+  const db = readDb();
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  const ws = db.workspaces[key];
+  const existing = ws.sites || [];
+  const plan = ws.settings?.plan || DEFAULT_SETTINGS.plan;
+  const updated = [report, ...existing];
+  ws.sites = plan === 'scale' ? updated : updated.slice(0, 50);
+  const monthly = getNormalizedMonthlyScans(ws);
+  ws.monthlyScans = { month: monthly.month, count: monthly.count + 1 };
   writeDb(db);
   return report;
 }
 
-export function deleteSite(id) {
+export function deleteSite(id, workspaceKey = 'default') {
   const db = readDb();
-  const before = (db.sites || []).length;
-  db.sites = (db.sites || []).filter((site) => site.id !== id);
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  const ws = db.workspaces[key];
+  const before = (ws.sites || []).length;
+  ws.sites = (ws.sites || []).filter((site) => site.id !== id);
   writeDb(db);
-  return db.sites.length < before;
+  return ws.sites.length < before;
 }
 
-export function getSettings() {
+export function getSettings(workspaceKey = 'default') {
   const db = readDb();
-  return { ...DEFAULT_SETTINGS, ...(db.settings || {}) };
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  return { ...DEFAULT_SETTINGS, ...(db.workspaces[key].settings || {}) };
 }
 
-export function updateSettings(patch) {
+export function updateSettings(patch, workspaceKey = 'default') {
   const db = readDb();
-  const current = { ...DEFAULT_SETTINGS, ...(db.settings || {}) };
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  const ws = db.workspaces[key];
+  const current = { ...DEFAULT_SETTINGS, ...(ws.settings || {}) };
 
   if (patch.agencyName !== undefined) {
     if (typeof patch.agencyName !== 'string' || !patch.agencyName.trim() || patch.agencyName.trim().length > 80) {
@@ -298,16 +406,69 @@ export function updateSettings(patch) {
     current.customDomain = patch.customDomain.trim();
   }
 
-  db.settings = current;
+  ws.settings = current;
   writeDb(db);
   return current;
 }
 
-export function updatePlan(plan) {
+export function updatePlan(plan, workspaceKey = 'default') {
   const db = readDb();
-  const current = { ...DEFAULT_SETTINGS, ...(db.settings || {}) };
+  const key = resolveWorkspaceKey(db, workspaceKey);
+  const ws = db.workspaces[key];
+  const current = { ...DEFAULT_SETTINGS, ...(ws.settings || {}) };
   current.plan = plan;
-  db.settings = current;
+  ws.settings = current;
   writeDb(db);
   return current;
+}
+
+export function createLicenseWorkspace(plan, customerEmail = '') {
+  const normalizedPlan = plan === 'scale' ? 'scale' : 'pro';
+  const prefix = normalizedPlan === 'scale' ? 'SS-SCALE' : 'SS-PRO';
+  const db = readDb();
+
+  let workspaceKey = '';
+  do {
+    const token = randomBytes(8).toString('hex').toUpperCase();
+    workspaceKey = `${prefix}-${token}`;
+  } while (Object.prototype.hasOwnProperty.call(db.workspaces, workspaceKey));
+
+  const cleanEmail = typeof customerEmail === 'string' ? customerEmail.trim() : '';
+
+  db.workspaces[workspaceKey] = {
+    settings: {
+      ...DEFAULT_SETTINGS,
+      contactEmail: cleanEmail || DEFAULT_SETTINGS.contactEmail,
+      plan: normalizedPlan,
+    },
+    monthlyScans: { month: currentMonthKey(), count: 0 },
+    sites: [],
+    createdAt: new Date().toISOString(),
+    customerEmail: cleanEmail,
+  };
+
+  writeDb(db);
+  return {
+    workspaceKey,
+    settings: db.workspaces[workspaceKey].settings,
+    usage: getWorkspaceUsage(workspaceKey),
+  };
+}
+
+export function activateWorkspace(key) {
+  if (typeof key !== 'string' || !key.trim()) {
+    return null;
+  }
+  const trimmed = key.trim();
+  const db = readDb();
+  if (!Object.prototype.hasOwnProperty.call(db.workspaces, trimmed)) {
+    return null;
+  }
+  const ws = db.workspaces[trimmed];
+  const { used, limit, month } = buildUsage(ws);
+  return {
+    workspaceKey: trimmed,
+    settings: { ...DEFAULT_SETTINGS, ...(ws.settings || {}) },
+    usage: { used, limit, month },
+  };
 }
