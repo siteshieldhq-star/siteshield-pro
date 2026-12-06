@@ -605,6 +605,44 @@ export default function Dashboard({
                   <ScoreGauge label="Privacy / GDPR" score={activeReport.scores?.privacy ?? 0} icon={Lock} />
                 </div>
 
+                {/* Deep Technical Telemetry */}
+                {activeReport.telemetry && (
+                  <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:grid-cols-3 lg:grid-cols-6">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-400">HTML Size</div>
+                      <div className="mt-0.5 text-sm font-bold text-white">{activeReport.telemetry.htmlSizeKb} KB</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-400">Word Count</div>
+                      <div className="mt-0.5 text-sm font-bold text-white">{activeReport.telemetry.wordCount}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-400">Images</div>
+                      <div className="mt-0.5 text-sm font-bold text-white">{activeReport.telemetry.totalImages}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-400">Links (Int / Ext)</div>
+                      <div className="mt-0.5 text-sm font-bold text-white">
+                        {activeReport.telemetry.internalLinks} / {activeReport.telemetry.externalLinks}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-400">Headings (H1/H2/H3)</div>
+                      <div className="mt-0.5 text-sm font-bold text-white">
+                        {activeReport.telemetry.headingCounts?.h1 ?? 0} / {activeReport.telemetry.headingCounts?.h2 ?? 0} /{' '}
+                        {activeReport.telemetry.headingCounts?.h3 ?? 0}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-400">Schema.org / Redirects</div>
+                      <div className="mt-0.5 text-sm font-bold text-white">
+                        {activeReport.telemetry.hasStructuredData ? 'JSON-LD' : 'None'} ·{' '}
+                        {activeReport.telemetry.redirectCount ?? 0} redir
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* SiteShield 90+ Verified Embeddable Badge */}
                 {(() => {
                   const isVerified90 = (activeReport.overallScore ?? 0) >= 90;

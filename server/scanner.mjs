@@ -198,15 +198,19 @@ export async function scanWebsite(rawUrl) {
 
   let response;
   let html = '';
+  let redirectCountUsed = 0;
   try {
     for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
+      redirectCountUsed = redirectCount;
       response = await fetch(currentUrl.toString(), {
         method: 'GET',
         redirect: 'manual',
         signal: controller.signal,
         headers: {
-          'User-Agent': 'SiteShieldPro/1.0 (+https://siteshield.pro; Web Audit Bot)',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 SiteShieldPro/1.0',
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
         },
       });
 
@@ -253,6 +257,21 @@ export async function scanWebsite(rawUrl) {
   const isHttps = finalParsed.protocol === 'https:';
   const headers = response.headers;
   const $ = cheerio.load(html || '');
+
+  // Detect Cloudflare / WAF bot challenge pages so we never score a challenge screen as a real site
+  const rawTitleCheck = $('title').first().text().trim();
+  const cfMitigated = headers.get('cf-mitigated');
+  const isWafChallenge =
+    (response.status === 403 || response.status === 429 || response.status === 503) &&
+    (cfMitigated === 'challenge' ||
+      /just a moment|attention required|checking your browser|enable javascript and cookies/i.test(rawTitleCheck) ||
+      /cf-browser-verification|challenge-platform|__cf_chl_opt/i.test(html));
+
+  if (isWafChallenge) {
+    throw new Error(
+      `Target site (${finalParsed.hostname}) blocked automated scanning with a Cloudflare/WAF bot challenge (HTTP ${response.status}). Try scanning a direct page or staging URL without bot protection.`
+    );
+  }
 
   const issues = [];
 
@@ -315,6 +334,12 @@ export async function scanWebsite(rawUrl) {
       label: 'Referrer-Policy',
       severity: 'warning',
       fix: 'Add header: Referrer-Policy: strict-origin-when-cross-origin to protect user URL privacy.',
+    },
+    {
+      key: 'permissions-policy',
+      label: 'Permissions-Policy',
+      severity: 'warning',
+      fix: 'Add header: Permissions-Policy: camera=(), microphone=(), geolocation=() to restrict browser APIs.',
     },
   ];
 
@@ -826,6 +851,127 @@ export async function scanWebsite(rawUrl) {
   }
 
   // ==========================================
+  // 5. DEEP TECHNICAL & STRUCTURE CHECKS
+  // ==========================================
+  // Mixed content check on HTTPS pages
+  if (isHttps) {
+    const insecureAssets = [];
+    $('img[src^="http://"], script[src^="http://"], link[href^="http://"]').each((_, el) => {
+      const ref = $(el).attr('src') || $(el).attr('href');
+      if (ref) insecureAssets.push(ref);
+    });
+    if (insecureAssets.length > 0) {
+      issues.push(
+        makeIssue({
+          id: 'sec-mixed-content',
+          category: 'security',
+          severity: 'critical',
+          title: `${insecureAssets.length} Insecure HTTP Asset(s) on HTTPS Page`,
+          description: 'Loading scripts, stylesheets, or images over plain HTTP causes mixed-content browser warnings.',
+          fix: 'Update all asset URLs to https:// or protocol-relative paths.',
+          evidence: insecureAssets.slice(0, 3).join(', '),
+        })
+      );
+    }
+  }
+
+  // Accessibility: <main> landmark & skip link
+  const hasMainLandmark = $('main, [role="main"]').length > 0;
+  issues.push(
+    makeIssue({
+      id: 'a11y-landmark-main',
+      category: 'accessibility',
+      severity: hasMainLandmark ? 'pass' : 'warning',
+      title: hasMainLandmark ? '<main> Landmark Present' : 'Missing <main> Semantic Landmark',
+      description: 'Screen reader users rely on <main> to jump directly to primary page content.',
+      fix: hasMainLandmark ? 'No action needed.' : 'Wrap your primary page content inside a <main> element.',
+      evidence: hasMainLandmark ? '<main> detected' : '0 <main> landmarks found',
+    })
+  );
+
+  // SEO: Title length check
+  if (pageTitle) {
+    if (pageTitle.length < 20 || pageTitle.length > 65) {
+      issues.push(
+        makeIssue({
+          id: 'seo-title-length',
+          category: 'seo',
+          severity: 'warning',
+          title: `Page <title> Length Suboptimal (${pageTitle.length} chars)`,
+          description: 'Search engines typically display 30–60 characters cleanly in search results.',
+          fix: 'Adjust <title> to 30–60 characters with primary keywords near the front.',
+          evidence: pageTitle.slice(0, 90),
+        })
+      );
+    }
+  }
+
+  // SEO: Robots noindex check
+  const robotsMeta = $('meta[name="robots"]').attr('content') || '';
+  if (/noindex/i.test(robotsMeta)) {
+    issues.push(
+      makeIssue({
+        id: 'seo-robots-noindex',
+        category: 'seo',
+        severity: 'critical',
+        title: 'Page Blocked From Search Indexing (noindex)',
+        description: 'A meta robots="noindex" directive prevents Google from indexing this page.',
+        fix: 'Remove "noindex" from <meta name="robots"> if this page should rank in search.',
+        evidence: robotsMeta,
+      })
+    );
+  }
+
+  // SEO: Structured Data (Schema.org JSON-LD)
+  const jsonLdScripts = $('script[type="application/ld+json"]');
+  const hasStructuredData = jsonLdScripts.length > 0;
+  issues.push(
+    makeIssue({
+      id: 'seo-structured-data',
+      category: 'seo',
+      severity: hasStructuredData ? 'pass' : 'warning',
+      title: hasStructuredData ? 'Structured Data (JSON-LD) Present' : 'Missing Schema.org Structured Data',
+      description: 'JSON-LD structured data enables rich snippets and entity recognition in Google Search.',
+      fix: hasStructuredData
+        ? 'Validate schema periodically with Google Rich Results Test.'
+        : 'Add a <script type="application/ld+json"> block (Organization, WebSite, or Product schema).',
+      evidence: hasStructuredData ? `${jsonLdScripts.length} JSON-LD block(s) found` : '0 application/ld+json blocks',
+    })
+  );
+
+  // Compute technical telemetry
+  const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
+  const wordCount = bodyText ? bodyText.split(' ').length : 0;
+  const htmlSizeKb = Math.round((Buffer.byteLength(html || '', 'utf8') / 1024) * 10) / 10;
+  let internalLinks = 0;
+  let externalLinks = 0;
+  $('a[href]').each((_, el) => {
+    const href = ($(el).attr('href') || '').trim();
+    if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) return;
+    try {
+      const resolved = new URL(href, finalUrl);
+      if (resolved.hostname === finalParsed.hostname) internalLinks += 1;
+      else externalLinks += 1;
+    } catch {
+      // ignore malformed href
+    }
+  });
+  const telemetry = {
+    htmlSizeKb,
+    wordCount,
+    totalImages: $('img').length,
+    internalLinks,
+    externalLinks,
+    redirectCount: redirectCountUsed,
+    hasStructuredData,
+    headingCounts: {
+      h1: $('h1').length,
+      h2: $('h2').length,
+      h3: $('h3').length,
+    },
+  };
+
+  // ==========================================
   // SCORING & SUMMARY
   // ==========================================
   const byCategory = {
@@ -871,6 +1017,7 @@ export async function scanWebsite(rawUrl) {
     scores,
     counts,
     headers: headerStatus,
+    telemetry,
     issues,
   };
 }
