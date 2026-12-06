@@ -142,16 +142,16 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;`,
     title: 'GDPR Cookie Consent & Privacy Policy Checklist',
     seoTitle: 'GDPR Cookie Consent & Privacy Policy Checklist for Agencies — SiteShield Pro',
     seoDescription:
-      'Verify Google Consent Mode v2, privacy policy links, and CMP readiness on client websites in 3 seconds.',
+      'Verify privacy policy links, cookie consent indicators, and HTTPS privacy headers on client websites with an automated scan.',
     subtitle:
-      'Before launching any EU/UK client site, verify that tracking scripts respect default-denied consent, a Privacy Policy link is visible in the footer, and a CMP is active.',
+      'Before launching any EU/UK client site, verify that a Privacy Policy link is visible in the footer, a Cookie Consent / CMP indicator is present, and HTTPS + Referrer-Policy headers are configured.',
     placeholder: 'https://client-eu-site.com',
     ctaLabel: 'Scan GDPR Readiness',
     checklist: [
       'Detects discoverable Privacy Policy / GDPR notice links',
       'Checks for Cookie Consent / CMP indicators in HTML',
-      'Flags pre-consent analytics/marketing scripts',
-      'Checks Referrer-Policy & HTTPS transport privacy',
+      'Verifies HTTPS transport & Referrer-Policy privacy header',
+      'Generates client-ready compliance summary reports',
     ],
     snippets: [
       {
@@ -239,7 +239,7 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;`,
       'Checks X-Frame-Options (DENY or SAMEORIGIN)',
       'Checks modern CSP frame-ancestors directive',
       'Protects admin panels, forms, and checkout flows',
-      'Verifies fix live in 3 seconds',
+      'Verifies fix live with an automated scan',
     ],
     snippets: [
       {
@@ -295,7 +295,7 @@ add_header Content-Security-Policy "frame-ancestors 'self';" always;`,
       'Built-in Lead Widget + Captured Leads CRM table',
     ],
     comparisonRows: [
-      { feature: 'Automated 3-Second Live Scan', siteshield: 'Yes (Zero Manual Work)', competitor: 'Semi-Manual Points' },
+      { feature: 'Automated Live Scan', siteshield: 'Yes (Zero Manual Work)', competitor: 'Semi-Manual Points' },
       { feature: '4-Pillar Score (A11y, Security, Privacy, SEO)', siteshield: 'Included', competitor: 'Add-ons / Templates' },
       { feature: 'Starting White-Label Price', siteshield: '$49/mo', competitor: '$79–$149/mo' },
       { feature: 'Shareable Public Report URL (/r/:id)', siteshield: 'Included', competitor: 'Included' },

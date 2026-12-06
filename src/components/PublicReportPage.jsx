@@ -127,7 +127,7 @@ export default function PublicReportPage({ reportId, onNavigate }) {
                 Powered by SiteShield Pro — Audit your own website free
               </div>
               <p className="mt-0.5 text-xs text-slate-300">
-                Get your 4-pillar Accessibility, Security, Privacy &amp; SEO score in 3 seconds.
+                Get your 4-pillar Accessibility, Security, Privacy &amp; SEO score in seconds.
               </p>
             </div>
           </div>

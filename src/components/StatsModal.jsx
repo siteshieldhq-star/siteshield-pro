@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BarChart3, Eye, Globe, Loader2, RefreshCw, ShieldCheck, Users, X, Zap } from 'lucide-react';
 
 export default function StatsModal({ isOpen, onClose }) {
@@ -13,6 +13,7 @@ export default function StatsModal({ isOpen, onClose }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const lastFetchedOpenRef = useRef(false);
 
   const fetchAnalytics = useCallback(async (overrideKey) => {
     const activeAdminKey = (overrideKey ?? adminKey).trim();
@@ -45,8 +46,12 @@ export default function StatsModal({ isOpen, onClose }) {
   }, [adminKey]);
 
   useEffect(() => {
-    if (isOpen && adminKey) {
+    if (isOpen && adminKey && !lastFetchedOpenRef.current) {
+      lastFetchedOpenRef.current = true;
       fetchAnalytics(adminKey);
+    }
+    if (!isOpen) {
+      lastFetchedOpenRef.current = false;
     }
   }, [isOpen, adminKey, fetchAnalytics]);
 
@@ -72,6 +77,9 @@ export default function StatsModal({ isOpen, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="traffic-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">

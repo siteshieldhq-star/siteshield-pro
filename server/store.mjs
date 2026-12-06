@@ -449,18 +449,47 @@ export function saveWidgetLead({ workspaceKey = 'default', url, hostname, leadEm
   const key = resolveWorkspaceKey(db, workspaceKey);
   const ws = db.workspaces[key];
   const existing = Array.isArray(ws.leads) ? ws.leads : [];
+  const normalizedEmail = String(leadEmail || '').trim().toLowerCase();
+  const normalizedUrl = String(url || '').trim();
+  const deduped = existing.filter(
+    (item) =>
+      !(String(item.leadEmail || '').trim().toLowerCase() === normalizedEmail && String(item.url || '').trim() === normalizedUrl)
+  );
   const lead = {
     id: `lead-${Date.now()}-${randomBytes(4).toString('hex')}`,
-    url,
+    url: normalizedUrl,
     hostname,
-    leadEmail,
+    leadEmail: String(leadEmail || '').trim(),
     score: Number(score) || 0,
     publicId,
     createdAt: new Date().toISOString(),
   };
-  ws.leads = [lead, ...existing].slice(0, 500);
+  ws.leads = [lead, ...deduped].slice(0, 500);
   writeDb(db);
   return lead;
+}
+
+export function getOrCreateWorkspaceForStripeSession(sessionId, plan, customerEmail = '') {
+  if (typeof sessionId !== 'string' || !sessionId.trim()) {
+    return null;
+  }
+  const cleanSessionId = sessionId.trim();
+  const db = readDb();
+  if (!db.stripeSessions || typeof db.stripeSessions !== 'object') {
+    db.stripeSessions = {};
+  }
+  const existingKey = db.stripeSessions[cleanSessionId];
+  if (existingKey && Object.prototype.hasOwnProperty.call(db.workspaces, existingKey)) {
+    return activateWorkspace(existingKey);
+  }
+  const created = createLicenseWorkspace(plan, customerEmail);
+  const refreshedDb = readDb();
+  if (!refreshedDb.stripeSessions || typeof refreshedDb.stripeSessions !== 'object') {
+    refreshedDb.stripeSessions = {};
+  }
+  refreshedDb.stripeSessions[cleanSessionId] = created.workspaceKey;
+  writeDb(refreshedDb);
+  return created;
 }
 
 export function deleteSite(id, workspaceKey = 'default') {

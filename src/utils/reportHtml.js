@@ -23,11 +23,13 @@ function severityBadge(severity) {
   return '<span style="background:#d1fae5;color:#047857;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;text-transform:uppercase;">Pass</span>';
 }
 
-export function buildWhiteLabelReportHtml(report, settings) {
+export function buildWhiteLabelReportHtml(report, settings, options = {}) {
   const rawColor = typeof settings?.brandColor === 'string' ? settings.brandColor.trim() : '';
   const brandColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor.toLowerCase() : '#6366f1';
   const agencyName = escapeHtml(settings?.agencyName || 'SiteShield Pro');
   const contactEmail = escapeHtml(settings?.contactEmail || 'support@siteshield.pro');
+  const customDomain = settings?.customDomain ? escapeHtml(settings.customDomain) : '';
+  const isSamplePreview = Boolean(options?.isSamplePreview);
   const scannedDate = new Date(report.scannedAt).toLocaleString();
 
   const categories = [
@@ -89,6 +91,11 @@ export function buildWhiteLabelReportHtml(report, settings) {
 </head>
 <body style="margin:0;padding:32px 20px;background:#f1f5f9;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0f172a;">
   <div style="max-width:900px;margin:0 auto;">
+    ${
+      isSamplePreview
+        ? `<div style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:700;text-align:center;margin-bottom:16px;">SAMPLE PREVIEW — Upgrade to Pro ($49/mo) to export unwatermarked client reports</div>`
+        : ''
+    }
     <div style="background:${escapeHtml(brandColor)};color:#ffffff;padding:28px 32px;border-radius:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
       <div>
         <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;opacity:0.88;font-weight:700;">${agencyName} — Website Compliance &amp; SEO Audit</div>
@@ -116,7 +123,7 @@ export function buildWhiteLabelReportHtml(report, settings) {
     ${issueRows}
 
     <div style="margin-top:28px;padding-top:16px;border-top:1px solid #cbd5e1;font-size:12px;color:#64748b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-      <span>Prepared exclusively by <strong>${agencyName}</strong></span>
+      <span>Prepared exclusively by <strong>${agencyName}</strong>${customDomain ? ` &bull; ${customDomain}` : ''}</span>
       <span>Questions? Contact <a href="mailto:${contactEmail}" style="color:${escapeHtml(brandColor)};">${contactEmail}</a></span>
     </div>
   </div>
@@ -137,8 +144,8 @@ export function downloadWhiteLabelReport(report, settings) {
   URL.revokeObjectURL(url);
 }
 
-export function printWhiteLabelReport(report, settings) {
-  const html = buildWhiteLabelReportHtml(report, settings);
+export function printWhiteLabelReport(report, settings, options = {}) {
+  const html = buildWhiteLabelReportHtml(report, settings, options);
   const win = window.open('', '_blank', 'width=980,height=800');
   if (!win) {
     downloadWhiteLabelReport(report, settings);
@@ -149,6 +156,8 @@ export function printWhiteLabelReport(report, settings) {
   win.document.close();
   win.focus();
   setTimeout(() => {
-    win.print();
+    if (!win.closed) {
+      win.print();
+    }
   }, 300);
 }

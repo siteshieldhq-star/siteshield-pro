@@ -77,7 +77,7 @@ export default function EmbedWidgetPage() {
           <div>
             <h1 className="text-sm font-bold text-white">Free Instant Website Audit</h1>
             <p className="text-xs text-slate-400">
-              Accessibility, Security Headers, GDPR &amp; Technical SEO in 3 seconds
+              Accessibility, Security Headers, GDPR &amp; Technical SEO in seconds
             </p>
           </div>
         </div>

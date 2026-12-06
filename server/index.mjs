@@ -12,6 +12,7 @@ import {
   deleteSite,
   getAnalyticsSummary,
   getLeads,
+  getOrCreateWorkspaceForStripeSession,
   getPublicReport,
   getSettings,
   getSites,
@@ -45,7 +46,7 @@ app.use((req, res, next) => {
   const frameAncestors = isEmbed ? '*' : "'none'";
   res.setHeader(
     'Content-Security-Policy',
-    `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; frame-ancestors ${frameAncestors}`
+    `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; frame-ancestors ${frameAncestors}`
   );
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
@@ -53,10 +54,11 @@ app.use((req, res, next) => {
 
 const rateLimitStore = new Map();
 
-function createRateLimiter(maxRequests, windowMs = 60_000) {
+function createRateLimiter(maxRequests, windowMs = 60_000, keyFn = null) {
   return (req, res, next) => {
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
-    const key = `${req.path}:${ip}`;
+    const customKey = typeof keyFn === 'function' ? keyFn(req) : null;
+    const key = customKey ? `${req.path}:custom:${customKey}` : `${req.path}:ip:${ip}`;
     const now = Date.now();
     const timestamps = (rateLimitStore.get(key) || []).filter((ts) => now - ts < windowMs);
     if (timestamps.length >= maxRequests) {
@@ -77,10 +79,13 @@ function createRateLimiter(maxRequests, windowMs = 60_000) {
 }
 
 const scanRateLimiter = createRateLimiter(15, 60_000);
+const widgetIdRateLimiter = createRateLimiter(10, 60_000, (req) => {
+  const raw = req.body?.widgetId;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : 'default';
+});
 const activateRateLimiter = createRateLimiter(10, 60_000);
 const pageviewRateLimiter = createRateLimiter(30, 60_000);
-
-app.use(cors());
+const publicCors = cors();
 
 function verifyStripeSignature(rawBody, signatureHeader, secret) {
   if (!signatureHeader || typeof signatureHeader !== 'string') {
@@ -326,6 +331,13 @@ app.put('/api/settings', (req, res) => {
     if (currentSettings.plan === 'free') {
       return res.status(403).json({ error: 'Upgrade to Pro to customize white-label branding.' });
     }
+    if (
+      req.body?.customDomain !== undefined &&
+      String(req.body.customDomain).trim() !== String(currentSettings.customDomain || '').trim() &&
+      currentSettings.plan !== 'scale'
+    ) {
+      return res.status(403).json({ error: 'Custom reporting domain requires the Scale plan.' });
+    }
     const updated = updateSettings(req.body || {}, workspaceKey);
     res.json({
       settings: { ...updated, widgetId: currentSettings.widgetId },
@@ -335,6 +347,41 @@ app.put('/api/settings', (req, res) => {
     if (!handleWorkspaceError(res, err)) {
       res.status(400).json({ error: err?.message || 'Invalid settings payload.' });
     }
+  }
+});
+
+app.get('/api/checkout/session', async (req, res) => {
+  const sessionId = typeof req.query.session_id === 'string' ? req.query.session_id.trim() : '';
+  if (!sessionId) {
+    return res.status(400).json({ error: 'Missing checkout session_id.' });
+  }
+  const stripeSecret = process.env.STRIPE_SECRET_KEY;
+  if (!stripeSecret) {
+    return res.status(503).json({ error: 'Stripe session verification is not configured.' });
+  }
+  try {
+    const stripeRes = await fetch(
+      `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        headers: { Authorization: `Bearer ${stripeSecret}` },
+      }
+    );
+    if (!stripeRes.ok) {
+      return res.status(404).json({ error: 'Checkout session not found or expired.' });
+    }
+    const session = await stripeRes.json();
+    if (session.payment_status !== 'paid' && session.status !== 'complete') {
+      return res.status(402).json({ error: 'Checkout session has not been paid yet.' });
+    }
+    const email = session.customer_details?.email || session.customer_email || session.metadata?.email || '';
+    const metaPlan = typeof session.metadata?.plan === 'string' ? session.metadata.plan.toLowerCase() : '';
+    const amount = Number(session.amount_total ?? session.amount_subtotal ?? 0);
+    const plan = metaPlan === 'scale' || metaPlan === 'pro' ? metaPlan : amount >= 14900 ? 'scale' : 'pro';
+
+    const workspace = getOrCreateWorkspaceForStripeSession(sessionId, plan, email);
+    return res.json(workspace);
+  } catch {
+    return res.status(502).json({ error: 'Unable to verify checkout session with Stripe.' });
   }
 });
 
@@ -370,7 +417,7 @@ app.post('/api/checkout', (req, res) => {
     });
   }
 
-  if (plan !== 'free' && process.env.ALLOW_DEMO_CHECKOUT !== 'true') {
+  if (process.env.ALLOW_DEMO_CHECKOUT !== 'true') {
     return res.status(503).json({ error: 'Stripe checkout is not configured for this plan yet.' });
   }
 
@@ -418,7 +465,8 @@ app.get('/api/analytics', (req, res) => {
   }
 });
 
-app.get('/api/public/reports/:id', (req, res) => {
+app.options('/api/public/*', publicCors);
+app.get('/api/public/reports/:id', publicCors, (req, res) => {
   const found = getPublicReport(req.params.id);
   if (!found) {
     return res.status(404).json({ error: 'Public audit report not found.' });
@@ -437,7 +485,7 @@ app.get('/api/leads', (req, res) => {
   }
 });
 
-app.get('/api/public/widget-config', (req, res) => {
+app.get('/api/public/widget-config', publicCors, (req, res) => {
   const rawWidget = typeof req.query.widget === 'string' ? req.query.widget : typeof req.query.key === 'string' ? req.query.key : 'default';
   try {
     const workspaceKey = resolveWorkspaceByWidgetId(rawWidget);
@@ -452,7 +500,7 @@ app.get('/api/public/widget-config', (req, res) => {
   }
 });
 
-app.post('/api/public/widget-scan', scanRateLimiter, async (req, res) => {
+app.post('/api/public/widget-scan', publicCors, scanRateLimiter, widgetIdRateLimiter, async (req, res) => {
   const { url, leadEmail, widgetId } = req.body || {};
 
   if (typeof leadEmail !== 'string' || !leadEmail.trim() || leadEmail.trim().length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(leadEmail.trim())) {
@@ -511,7 +559,7 @@ app.post('/api/public/widget-scan', scanRateLimiter, async (req, res) => {
   }
 });
 
-app.get('/widget.js', (_req, res) => {
+app.get('/widget.js', publicCors, (_req, res) => {
   const script = `(function(){
   var target = document.getElementById('siteshield-audit-widget');
   var currentScript = document.currentScript;
@@ -593,7 +641,7 @@ const ROUTE_SEO = {
   '/fix/gdpr-cookie-consent-checklist': {
     title: 'GDPR Cookie Consent & Privacy Policy Checklist for Agencies — SiteShield Pro',
     description:
-      'Verify Google Consent Mode v2, privacy policy links, and CMP readiness on client websites in 3 seconds.',
+      'Verify privacy policy links, cookie consent indicators, and HTTPS privacy headers on client websites with an automated scan.',
   },
   '/fix/missing-meta-description-seo': {
     title: 'How to Fix Missing or Short Meta Descriptions for Technical SEO — SiteShield Pro',
@@ -618,7 +666,7 @@ const ROUTE_SEO = {
   '/alternatives/mywebaudit-alternative': {
     title: 'Best MyWebAudit Alternative for Web Agencies ($49/mo White-Label) — SiteShield Pro',
     description:
-      'Compare SiteShield Pro vs MyWebAudit: 3-second automated 4-pillar audits, embeddable lead widget, and instant white-label HTML/PDF reports.',
+      'Compare SiteShield Pro vs MyWebAudit: fast automated 4-pillar audits, embeddable lead widget, and instant white-label HTML/PDF reports.',
   },
 };
 

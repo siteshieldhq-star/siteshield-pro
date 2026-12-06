@@ -22,16 +22,28 @@ function isPrivateIpv4Octets([a, b, c]) {
 }
 
 function expandIpv6(ip) {
-  const [head, tail] = ip.split('::');
+  let normalizedIp = ip;
+  const lastColon = normalizedIp.lastIndexOf(':');
+  if (lastColon !== -1) {
+    const tailSegment = normalizedIp.slice(lastColon + 1);
+    if (net.isIPv4(tailSegment)) {
+      const [a, b, c, d] = tailSegment.split('.').map(Number);
+      const hi = ((a << 8) | b).toString(16);
+      const lo = ((c << 8) | d).toString(16);
+      normalizedIp = `${normalizedIp.slice(0, lastColon + 1)}${hi}:${lo}`;
+    }
+  }
+
+  const [head, tail] = normalizedIp.split('::');
   const headParts = head ? head.split(':').filter(Boolean) : [];
   const tailParts = tail ? tail.split(':').filter(Boolean) : [];
-  if (ip.includes('::')) {
+  if (normalizedIp.includes('::')) {
     const missing = 8 - (headParts.length + tailParts.length);
     if (missing < 0) return null;
     const expanded = [...headParts, ...Array(missing).fill('0'), ...tailParts];
     return expanded.map((h) => h.padStart(4, '0')).join(':');
   }
-  const parts = ip.split(':');
+  const parts = normalizedIp.split(':');
   if (parts.length !== 8) return null;
   return parts.map((h) => h.padStart(4, '0')).join(':');
 }

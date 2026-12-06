@@ -56,7 +56,15 @@ const PILLAR_MEDIANS = [
   { name: 'Security Headers', median: 62, icon: Shield, color: 'text-rose-400', bar: 'bg-rose-500' },
 ];
 
-export default function BenchmarkPage({ onRunScan, scanning, scanError, onNavigate }) {
+export default function BenchmarkPage({
+  onRunScan,
+  scanning,
+  scanError,
+  scanErrorCode,
+  onCheckout,
+  checkoutLoadingPlan,
+  onNavigate,
+}) {
   const [urlInput, setUrlInput] = useState('');
 
   const handleSubmit = async (e) => {
@@ -161,8 +169,19 @@ export default function BenchmarkPage({ onRunScan, scanning, scanError, onNaviga
           </form>
 
           {scanError && (
-            <div className="mx-auto mt-3 max-w-2xl rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-left text-xs text-rose-300">
-              {scanError}
+            <div className="mx-auto mt-3 flex max-w-2xl flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-left text-xs text-rose-300">
+              <span>{scanError}</span>
+              {scanErrorCode === 'PLAN_LIMIT_REACHED' && onCheckout && (
+                <button
+                  type="button"
+                  onClick={() => onCheckout('pro')}
+                  disabled={checkoutLoadingPlan === 'pro'}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{checkoutLoadingPlan === 'pro' ? 'Redirecting...' : 'Upgrade to Pro ($49/mo)'}</span>
+                </button>
+              )}
             </div>
           )}
         </div>

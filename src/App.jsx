@@ -218,12 +218,45 @@ export default function App() {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('checkout') === 'success') {
-        setCheckoutSuccessBanner(true);
+        const sessionId = params.get('session_id');
+        if (sessionId) {
+          fetch(`/api/checkout/session?session_id=${encodeURIComponent(sessionId)}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then(async (data) => {
+              if (data?.workspaceKey) {
+                persistWorkspaceKey(data.workspaceKey);
+                if (data.settings) setSettings(data.settings);
+                if (data.usage) setUsage(data.usage);
+                await loadWorkspaceData(data.workspaceKey);
+                setCheckoutNotice({
+                  text: `Plan activated! Workspace ${data.workspaceKey} is ready.`,
+                  isError: false,
+                });
+                window.history.replaceState({}, '', '/dashboard');
+                setCurrentPath('/dashboard');
+                setActiveView('dashboard');
+              } else {
+                setCheckoutSuccessBanner(true);
+              }
+            })
+            .catch(() => setCheckoutSuccessBanner(true));
+        } else {
+          setCheckoutSuccessBanner(true);
+        }
       }
     } catch {
       // Ignore URL parsing errors
     }
-  }, []);
+  }, [loadWorkspaceData]);
+
+  useEffect(() => {
+    if (!licenseModalOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setLicenseModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [licenseModalOpen]);
 
   const persistWorkspaceKey = (nextKey) => {
     setWorkspaceKey(nextKey);
@@ -336,9 +369,11 @@ export default function App() {
           }
           return next;
         });
+      } else {
+        setCheckoutNotice({ text: 'Could not delete audit report. Please try again.', isError: true });
       }
     } catch {
-      // Ignore delete error
+      setCheckoutNotice({ text: 'Network error while deleting audit report.', isError: true });
     }
   };
 
@@ -358,6 +393,14 @@ export default function App() {
   };
 
   const handleCheckout = async (plan) => {
+    if (plan === 'free') {
+      if (workspaceKey !== 'default') {
+        await handleSwitchToDefault();
+      } else {
+        setCheckoutNotice({ text: 'You are already on the Free workspace.', isError: false });
+      }
+      return;
+    }
     setCheckoutLoadingPlan(plan);
     try {
       const res = await apiFetch('/api/checkout', {
@@ -453,6 +496,9 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="license-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLicenseModalOpen(false);
+          }}
         >
           <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
@@ -564,6 +610,7 @@ export default function App() {
           onRunScan={handleRunScan}
           scanning={scanning}
           scanError={scanError}
+          scanErrorCode={scanErrorCode}
           onOpenDashboard={() => handleSetActiveView('dashboard')}
           onCheckout={handleCheckout}
           checkoutLoadingPlan={checkoutLoadingPlan}
@@ -576,6 +623,9 @@ export default function App() {
           onRunScan={handleRunScan}
           scanning={scanning}
           scanError={scanError}
+          scanErrorCode={scanErrorCode}
+          onCheckout={handleCheckout}
+          checkoutLoadingPlan={checkoutLoadingPlan}
           onNavigate={navigateTo}
         />
       )}
@@ -587,6 +637,7 @@ export default function App() {
           onRunScan={handleRunScan}
           scanning={scanning}
           scanError={scanError}
+          scanErrorCode={scanErrorCode}
           onCheckout={handleCheckout}
           checkoutLoadingPlan={checkoutLoadingPlan}
           currentPlan={settings.plan}
@@ -600,6 +651,7 @@ export default function App() {
           onRunScan={handleRunScan}
           scanning={scanning}
           scanError={scanError}
+          scanErrorCode={scanErrorCode}
           onCheckout={handleCheckout}
           checkoutLoadingPlan={checkoutLoadingPlan}
           currentPlan={settings.plan}

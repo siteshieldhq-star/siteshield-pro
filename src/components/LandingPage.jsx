@@ -80,7 +80,7 @@ const PRICING_TIERS = [
       '50 live website audits / month',
       'White-label HTML & PDF client reports',
       'Custom agency name, brand color & email',
-      'Monitored client site history (up to 50 sites)',
+      'Up to 50 saved audit reports/mo',
       'Dedicated Pro workspace & license key',
     ],
     cta: 'Upgrade to Pro',
@@ -95,8 +95,7 @@ const PRICING_TIERS = [
     features: [
       'Unlimited live website audits',
       'Unlimited monitored client sites',
-      'Custom reporting domain & footer branding',
-      'Bulk CSV audit history export',
+      'Custom footer domain label & bulk CSV export',
       'Priority founder support',
     ],
     cta: 'Go Scale',
@@ -108,6 +107,7 @@ export default function LandingPage({
   onRunScan,
   scanning,
   scanError,
+  scanErrorCode,
   onOpenDashboard,
   onCheckout,
   checkoutLoadingPlan,
@@ -184,9 +184,22 @@ export default function LandingPage({
             </div>
 
             {scanError && (
-              <div className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{scanError}</span>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-300">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{scanError}</span>
+                </div>
+                {scanErrorCode === 'PLAN_LIMIT_REACHED' && (
+                  <button
+                    type="button"
+                    onClick={() => onCheckout('pro')}
+                    disabled={checkoutLoadingPlan === 'pro'}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>{checkoutLoadingPlan === 'pro' ? 'Redirecting...' : 'Upgrade to Pro ($49/mo)'}</span>
+                  </button>
+                )}
               </div>
             )}
 
