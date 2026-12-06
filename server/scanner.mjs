@@ -9,14 +9,31 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB
 /**
  * Checks whether an IPv4 octet tuple [a, b, c, d] is private, loopback, or reserved.
  */
-function isPrivateIpv4Octets([a, b]) {
+function isPrivateIpv4Octets([a, b, c]) {
   if (a === 0 || a === 10 || a === 127) return true;
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
+  if (a === 192 && b === 0 && c === 2) return true; // TEST-NET-1
+  if (a === 198 && (b === 18 || b === 19)) return true; // Benchmarking 198.18.0.0/15
   if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
   if (a >= 224) return true; // Multicast / reserved
   return false;
+}
+
+function expandIpv6(ip) {
+  const [head, tail] = ip.split('::');
+  const headParts = head ? head.split(':').filter(Boolean) : [];
+  const tailParts = tail ? tail.split(':').filter(Boolean) : [];
+  if (ip.includes('::')) {
+    const missing = 8 - (headParts.length + tailParts.length);
+    if (missing < 0) return null;
+    const expanded = [...headParts, ...Array(missing).fill('0'), ...tailParts];
+    return expanded.map((h) => h.padStart(4, '0')).join(':');
+  }
+  const parts = ip.split(':');
+  if (parts.length !== 8) return null;
+  return parts.map((h) => h.padStart(4, '0')).join(':');
 }
 
 /**
@@ -27,6 +44,11 @@ function isPrivateIpv4Octets([a, b]) {
 function isPrivateOrReservedIp(ip) {
   if (!ip) return true;
   const normalized = ip.toLowerCase().replace(/^\[|\]$/g, '');
+
+  // Reject IPv6 zone IDs (e.g. fe80::1%eth0)
+  if (normalized.includes('%')) {
+    return true;
+  }
 
   if (normalized === '::1' || normalized === '::') {
     return true;
@@ -46,8 +68,22 @@ function isPrivateOrReservedIp(ip) {
     }
   }
 
-  // IPv6 unique local (fc00::/7), link-local (fe80::/10), multicast (ff00::/8)
+  // IPv6 loopback/unspecified (including uncompressed 0:0:0:0:0:0:0:1), unique local, link-local, multicast
   if (net.isIPv6(normalized)) {
+    const full = expandIpv6(normalized);
+    if (
+      full === '0000:0000:0000:0000:0000:0000:0000:0001' ||
+      full === '0000:0000:0000:0000:0000:0000:0000:0000'
+    ) {
+      return true;
+    }
+    if (full && full.startsWith('0000:0000:0000:0000:0000:ffff:')) {
+      const tail = full.slice(30);
+      const [hiHex, loHex] = tail.split(':');
+      const hi = parseInt(hiHex, 16);
+      const lo = parseInt(loHex, 16);
+      return isPrivateIpv4Octets([(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff]);
+    }
     if (normalized.startsWith('fc') || normalized.startsWith('fd') || normalized.startsWith('ff')) {
       return true;
     }
@@ -89,6 +125,10 @@ export async function validateTargetUrl(rawUrl) {
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('Only HTTP and HTTPS protocols are supported.');
+  }
+
+  if (parsed.port !== '' && parsed.port !== '80' && parsed.port !== '443') {
+    throw new Error('Only standard HTTP (80) and HTTPS (443) ports are allowed.');
   }
 
   const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');

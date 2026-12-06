@@ -134,6 +134,7 @@ export default function BenchmarkPage({ onRunScan, scanning, scanError, onNaviga
               <Globe className="h-5 w-5 shrink-0 text-slate-500" />
               <input
                 type="text"
+                aria-label="Agency website URL to benchmark"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
                 placeholder="https://your-agency.com"

@@ -50,6 +50,15 @@ export default function StatsModal({ isOpen, onClose }) {
     }
   }, [isOpen, adminKey, fetchAnalytics]);
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const last14 = stats?.last14Days || [];
@@ -83,8 +92,8 @@ export default function StatsModal({ isOpen, onClose }) {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={fetchAnalytics}
-              disabled={loading}
+              onClick={() => fetchAnalytics(adminKey)}
+              disabled={loading || !adminKey}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:opacity-50"
               title="Refresh analytics"
             >
@@ -121,6 +130,7 @@ export default function StatsModal({ isOpen, onClose }) {
             </p>
             <input
               type="password"
+              aria-label="Admin Key"
               value={keyInput}
               onChange={(e) => setKeyInput(e.target.value)}
               placeholder="Admin Key"

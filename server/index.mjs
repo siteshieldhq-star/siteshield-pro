@@ -20,6 +20,7 @@ import {
   recordPageView,
   recordProcessedStripeEvent,
   recordScanStat,
+  resolveWorkspaceByWidgetId,
   saveScan,
   saveWidgetLead,
   updatePlan,
@@ -30,16 +31,54 @@ import {
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const DIST_DIR = resolve(process.cwd(), 'dist');
+const BASE_SITE_URL = 'https://siteshield-pro.onrender.com';
+const PUBLIC_SITE_URL = process.env.PUBLIC_SITE_URL || BASE_SITE_URL;
 
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  if (!req.path.startsWith('/embed')) {
+  const isEmbed = req.path.startsWith('/embed');
+  if (!isEmbed) {
     res.setHeader('X-Frame-Options', 'DENY');
   }
+  const frameAncestors = isEmbed ? '*' : "'none'";
+  res.setHeader(
+    'Content-Security-Policy',
+    `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; frame-ancestors ${frameAncestors}`
+  );
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 });
+
+const rateLimitStore = new Map();
+
+function createRateLimiter(maxRequests, windowMs = 60_000) {
+  return (req, res, next) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = `${req.path}:${ip}`;
+    const now = Date.now();
+    const timestamps = (rateLimitStore.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (timestamps.length >= maxRequests) {
+      return res.status(429).json({ error: 'Too many requests. Please slow down and try again in a minute.' });
+    }
+    timestamps.push(now);
+    rateLimitStore.set(key, timestamps);
+    if (rateLimitStore.size > 5000) {
+      // Prune stale entries periodically
+      for (const [k, list] of rateLimitStore.entries()) {
+        if (!list.length || now - list[list.length - 1] >= windowMs) {
+          rateLimitStore.delete(k);
+        }
+      }
+    }
+    return next();
+  };
+}
+
+const scanRateLimiter = createRateLimiter(15, 60_000);
+const activateRateLimiter = createRateLimiter(10, 60_000);
+const pageviewRateLimiter = createRateLimiter(30, 60_000);
 
 app.use(cors());
 
@@ -182,7 +221,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.post('/api/workspace/activate', (req, res) => {
+app.post('/api/workspace/activate', activateRateLimiter, (req, res) => {
   const { key } = req.body || {};
   if (typeof key !== 'string' || !key.trim()) {
     return res.status(400).json({ error: 'Please provide a valid license key.' });
@@ -196,7 +235,7 @@ app.post('/api/workspace/activate', (req, res) => {
   return res.json(activated);
 });
 
-app.post('/api/scan', async (req, res) => {
+app.post('/api/scan', scanRateLimiter, async (req, res) => {
   let workspaceKey;
   try {
     workspaceKey = getWorkspaceKeyFromReq(req);
@@ -218,16 +257,17 @@ app.post('/api/scan', async (req, res) => {
   const { url } = req.body || {};
   try {
     const report = await scanWebsite(url);
-    saveScan(report, workspaceKey);
+    const savedReport = saveScan(report, workspaceKey);
     recordScanStat();
     const usage = getWorkspaceUsage(workspaceKey);
-    res.status(200).json({ ...report, usage });
+    res.status(200).json({ ...savedReport, usage });
   } catch (err) {
     const msg = err?.message || 'Unable to scan target URL.';
     const isValidationError =
       msg.includes('provide') ||
       msg.includes('Invalid URL') ||
       msg.includes('protocol') ||
+      msg.includes('ports') ||
       msg.includes('blocked') ||
       msg.includes('private') ||
       msg.includes('restricted') ||
@@ -282,9 +322,13 @@ app.get('/api/settings', (req, res) => {
 app.put('/api/settings', (req, res) => {
   try {
     const workspaceKey = getWorkspaceKeyFromReq(req);
+    const currentSettings = getSettings(workspaceKey);
+    if (currentSettings.plan === 'free') {
+      return res.status(403).json({ error: 'Upgrade to Pro to customize white-label branding.' });
+    }
     const updated = updateSettings(req.body || {}, workspaceKey);
     res.json({
-      settings: updated,
+      settings: { ...updated, widgetId: currentSettings.widgetId },
       usage: getWorkspaceUsage(workspaceKey),
     });
   } catch (err) {
@@ -343,7 +387,7 @@ app.post('/api/checkout', (req, res) => {
   });
 });
 
-app.post('/api/analytics/pageview', (req, res) => {
+app.post('/api/analytics/pageview', pageviewRateLimiter, (req, res) => {
   try {
     const rawPath = typeof req.body?.path === 'string' ? req.body.path : '/';
     const ip = req.ip || req.socket?.remoteAddress || 'unknown';
@@ -393,8 +437,23 @@ app.get('/api/leads', (req, res) => {
   }
 });
 
-app.post('/api/public/widget-scan', async (req, res) => {
-  const { url, leadEmail, workspaceKey: rawKey } = req.body || {};
+app.get('/api/public/widget-config', (req, res) => {
+  const rawWidget = typeof req.query.widget === 'string' ? req.query.widget : typeof req.query.key === 'string' ? req.query.key : 'default';
+  try {
+    const workspaceKey = resolveWorkspaceByWidgetId(rawWidget);
+    const settings = getSettings(workspaceKey);
+    return res.json({
+      agencyName: settings.agencyName,
+      brandColor: settings.brandColor,
+      plan: settings.plan,
+    });
+  } catch (err) {
+    return handleWorkspaceError(res, err);
+  }
+});
+
+app.post('/api/public/widget-scan', scanRateLimiter, async (req, res) => {
+  const { url, leadEmail, widgetId } = req.body || {};
 
   if (typeof leadEmail !== 'string' || !leadEmail.trim() || leadEmail.trim().length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(leadEmail.trim())) {
     return res.status(400).json({ error: 'Please provide a valid work email address.' });
@@ -402,10 +461,7 @@ app.post('/api/public/widget-scan', async (req, res) => {
 
   let workspaceKey;
   try {
-    workspaceKey =
-      typeof rawKey === 'string' && rawKey.trim()
-        ? validateWorkspaceKey(rawKey.trim())
-        : 'default';
+    workspaceKey = resolveWorkspaceByWidgetId(widgetId);
   } catch (err) {
     return handleWorkspaceError(res, err);
   }
@@ -446,6 +502,7 @@ app.post('/api/public/widget-scan', async (req, res) => {
       msg.includes('provide') ||
       msg.includes('Invalid URL') ||
       msg.includes('protocol') ||
+      msg.includes('ports') ||
       msg.includes('blocked') ||
       msg.includes('private') ||
       msg.includes('restricted') ||
@@ -454,11 +511,7 @@ app.post('/api/public/widget-scan', async (req, res) => {
   }
 });
 
-app.get('/widget.js', (req, res) => {
-  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-  const host = req.headers['x-forwarded-host'] || req.get('host') || 'siteshield-pro.onrender.com';
-  const origin = `${proto}://${host}`;
-
+app.get('/widget.js', (_req, res) => {
   const script = `(function(){
   var target = document.getElementById('siteshield-audit-widget');
   var currentScript = document.currentScript;
@@ -467,9 +520,9 @@ app.get('/widget.js', (req, res) => {
     currentScript.parentElement.insertBefore(target, currentScript);
   }
   if (!target) return;
-  var key = target.getAttribute('data-key') || 'default';
+  var widgetId = target.getAttribute('data-widget') || target.getAttribute('data-key') || 'default';
   var iframe = document.createElement('iframe');
-  iframe.src = ${JSON.stringify(origin)} + '/embed?key=' + encodeURIComponent(key);
+  iframe.src = ${JSON.stringify(PUBLIC_SITE_URL)} + '/embed?widget=' + encodeURIComponent(widgetId);
   iframe.title = 'Free Website Audit Widget';
   iframe.style.width = '100%';
   iframe.style.minHeight = '420px';
@@ -485,8 +538,6 @@ app.get('/widget.js', (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=300');
   res.send(script);
 });
-
-const BASE_SITE_URL = 'https://siteshield-pro.onrender.com';
 
 const ROUTE_SEO = {
   '/': {
@@ -591,7 +642,12 @@ if (existsSync(DIST_DIR)) {
 
     let seo = ROUTE_SEO[req.path] || ROUTE_SEO['/'];
     if (req.path.startsWith('/r/')) {
-      const reportId = decodeURIComponent(req.path.slice(3)).split('/')[0];
+      let reportId = '';
+      try {
+        reportId = decodeURIComponent(req.path.slice(3)).split('/')[0];
+      } catch {
+        return res.status(404).type('html').send(rawIndexHtml);
+      }
       const found = getPublicReport(reportId);
       if (found?.report) {
         const r = found.report;
@@ -619,7 +675,7 @@ if (existsSync(DIST_DIR)) {
         price: '49.00',
         priceCurrency: 'USD',
       },
-    });
+    }).replace(/</g, '\\u003c');
 
     const metaBlock = [
       `<title>${escapeHtmlAttr(seo.title)}</title>`,

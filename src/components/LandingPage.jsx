@@ -218,7 +218,7 @@ export default function LandingPage({
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="text-center">
           <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Four Critical Audits in One 3-Second Scan
+            Four Critical Audits in One Fast Automated Scan
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-slate-400">
             Stop stitching together 5 different browser extensions. SiteShield Pro inspects live HTTP headers and DOM
@@ -380,7 +380,14 @@ export default function LandingPage({
                 <button
                   type="button"
                   disabled={isCurrent || isLoading}
-                  onClick={() => onCheckout(tier.id)}
+                  onClick={() => {
+                    if (tier.id === 'free' && currentPlan !== 'free') {
+                      if (!window.confirm('Downgrade your workspace back to the Free plan (3 audits/month)?')) {
+                        return;
+                      }
+                    }
+                    onCheckout(tier.id);
+                  }}
                   className={`mt-8 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition ${
                     isCurrent
                       ? 'cursor-default border border-emerald-500/30 bg-emerald-500/10 text-emerald-300'

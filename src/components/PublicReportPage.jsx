@@ -175,15 +175,17 @@ export default function PublicReportPage({ reportId, onNavigate }) {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-2xl font-bold text-white sm:text-3xl">{report.hostname}</h1>
-              <a
-                href={report.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-slate-400 hover:text-indigo-400"
-                title="Open live URL"
-              >
-                <ExternalLink className="h-4 w-4" />
-              </a>
+              {/^https?:\/\//i.test(report.url || '') && (
+                <a
+                  href={report.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-slate-400 hover:text-indigo-400"
+                  title="Open live URL"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              )}
             </div>
             <p className="mt-1 truncate text-sm text-slate-400">{report.pageTitle}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2.5 text-xs text-slate-400">
@@ -282,6 +284,20 @@ export default function PublicReportPage({ reportId, onNavigate }) {
           );
         })}
       </div>
+
+      {isWhiteLabel && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-5 text-xs text-slate-400">
+          <span>
+            Prepared exclusively by <strong className="text-slate-200">{branding.agencyName}</strong>
+            {branding.customDomain ? ` · ${branding.customDomain}` : ''}
+          </span>
+          {branding.contactEmail && (
+            <a href={`mailto:${branding.contactEmail}`} className="text-indigo-400 hover:underline">
+              {branding.contactEmail}
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, KeyRound, Mail, Sparkles, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, KeyRound, Mail, Sparkles, X } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import LandingPage from './components/LandingPage.jsx';
 import Dashboard from './components/Dashboard.jsx';
@@ -40,6 +40,14 @@ function viewFromPath(path) {
   return 'landing';
 }
 
+function extractPublicReportId(path) {
+  try {
+    return decodeURIComponent(path.slice(3)).split('/')[0];
+  } catch {
+    return '';
+  }
+}
+
 function getStoredWorkspaceKey() {
   try {
     return localStorage.getItem(WORKSPACE_STORAGE_KEY) || 'default';
@@ -70,6 +78,7 @@ export default function App() {
 
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState('');
+  const [scanErrorCode, setScanErrorCode] = useState('');
   const [checkoutLoadingPlan, setCheckoutLoadingPlan] = useState(null);
   const [checkoutNotice, setCheckoutNotice] = useState(null);
   const [checkoutSuccessBanner, setCheckoutSuccessBanner] = useState(false);
@@ -98,6 +107,15 @@ export default function App() {
         fetch('/api/sites', { headers }),
         fetch('/api/settings', { headers }),
       ]);
+      if ((sitesRes.status === 401 || settingsRes.status === 401) && activeKey !== 'default') {
+        try {
+          localStorage.removeItem(WORKSPACE_STORAGE_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        setWorkspaceKey('default');
+        return;
+      }
       if (sitesRes.ok) {
         const data = await sitesRes.json();
         const list = data.sites || [];
@@ -134,6 +152,8 @@ export default function App() {
     if (window.location.pathname !== normalized) {
       window.history.pushState({}, '', normalized);
     }
+    setScanError('');
+    setScanErrorCode('');
     setCurrentPath(normalized);
     setActiveView(viewFromPath(normalized));
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -251,9 +271,10 @@ export default function App() {
       setLicenseModalOpen(false);
       setLicenseInput('');
       setCheckoutSuccessBanner(false);
-      setCheckoutNotice(
-        `Workspace ${data.workspaceKey} activated (${(data.settings?.plan || 'pro').toUpperCase()} plan).`
-      );
+      setCheckoutNotice({
+        text: `Workspace ${data.workspaceKey} activated (${(data.settings?.plan || 'pro').toUpperCase()} plan).`,
+        isError: false,
+      });
       handleSetActiveView('dashboard');
     } catch {
       setLicenseError('Network error while activating license key.');
@@ -267,12 +288,13 @@ export default function App() {
     await loadWorkspaceData('default');
     setLicenseModalOpen(false);
     setLicenseError('');
-    setCheckoutNotice('Switched back to the default Free workspace.');
+    setCheckoutNotice({ text: 'Switched back to the default Free workspace.', isError: false });
   };
 
   const handleRunScan = async (url, { openDashboardOnSuccess = false } = {}) => {
     setScanning(true);
     setScanError('');
+    setScanErrorCode('');
     try {
       const res = await apiFetch('/api/scan', {
         method: 'POST',
@@ -283,6 +305,7 @@ export default function App() {
       if (!res.ok) {
         if (data.usage) setUsage(data.usage);
         setScanError(data.error || 'Scan failed. Please check the URL and try again.');
+        setScanErrorCode(data.code || '');
         return false;
       }
 
@@ -325,11 +348,13 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updated),
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.settings) setSettings(data.settings);
-      if (data.usage) setUsage(data.usage);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data.error || 'Could not save white-label settings.' };
     }
+    if (data.settings) setSettings(data.settings);
+    if (data.usage) setUsage(data.usage);
+    return { ok: true };
   };
 
   const handleCheckout = async (plan) => {
@@ -342,7 +367,7 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setCheckoutNotice(data.error || 'Checkout is currently unavailable.');
+        setCheckoutNotice({ text: data.error || 'Checkout is currently unavailable.', isError: true });
         return;
       }
       if (data.mode === 'stripe' && data.checkoutUrl) {
@@ -351,7 +376,9 @@ export default function App() {
       }
       if (data.settings) setSettings(data.settings);
       if (data.usage) setUsage(data.usage);
-      setCheckoutNotice(data.message || `Switched to ${plan.toUpperCase()} plan.`);
+      setCheckoutNotice({ text: data.message || `Switched to ${plan.toUpperCase()} plan.`, isError: false });
+    } catch {
+      setCheckoutNotice({ text: 'Network error while connecting to checkout.', isError: true });
     } finally {
       setCheckoutLoadingPlan(null);
     }
@@ -509,9 +536,17 @@ export default function App() {
       )}
 
       {checkoutNotice && (
-        <div className="fixed right-5 bottom-5 z-50 flex max-w-md items-start gap-3 rounded-2xl border border-emerald-500/40 bg-slate-900 p-4 shadow-2xl">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
-          <div className="text-sm text-slate-200">{checkoutNotice}</div>
+        <div
+          className={`fixed right-5 bottom-5 z-50 flex max-w-md items-start gap-3 rounded-2xl border bg-slate-900 p-4 shadow-2xl ${
+            checkoutNotice.isError ? 'border-rose-500/40' : 'border-emerald-500/40'
+          }`}
+        >
+          {checkoutNotice.isError ? (
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+          )}
+          <div className="text-sm text-slate-200">{checkoutNotice.text || checkoutNotice}</div>
           <button
             type="button"
             onClick={() => setCheckoutNotice(null)}
@@ -523,6 +558,7 @@ export default function App() {
         </div>
       )}
 
+      <main>
       {activeView === 'landing' && (
         <LandingPage
           onRunScan={handleRunScan}
@@ -572,7 +608,7 @@ export default function App() {
 
       {activeView === 'publicReport' && (
         <PublicReportPage
-          reportId={decodeURIComponent(currentPath.slice(3)).split('/')[0]}
+          reportId={extractPublicReportId(currentPath)}
           onNavigate={navigateTo}
         />
       )}
@@ -585,6 +621,7 @@ export default function App() {
           onRunScan={handleRunScan}
           scanning={scanning}
           scanError={scanError}
+          scanErrorCode={scanErrorCode}
           onDeleteSite={handleDeleteSite}
           settings={settings}
           usage={usage}
@@ -598,67 +635,87 @@ export default function App() {
           checkoutLoadingPlan={checkoutLoadingPlan}
         />
       )}
+      </main>
 
       <footer className="border-t border-slate-800/80 bg-slate-950/90 py-10">
-        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-4 sm:px-6 md:flex-row md:items-center lg:px-8">
-          <div>
-            <div className="text-sm font-bold text-white">SiteShield Pro</div>
-            <p className="mt-1 text-xs text-slate-400">
-              White-Label Website Accessibility, Security, Privacy &amp; SEO Audit SaaS
-            </p>
+        <div className="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+            <div>
+              <div className="text-sm font-bold text-white">SiteShield Pro</div>
+              <p className="mt-1 text-xs text-slate-400">
+                White-Label Website Accessibility, Security, Privacy &amp; SEO Audit SaaS
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
+              <a
+                href="/benchmark"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/benchmark');
+                }}
+                className="hover:text-white"
+              >
+                2026 Benchmark
+              </a>
+              <a
+                href="/tools/csp-checker"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/tools/csp-checker');
+                }}
+                className="hover:text-white"
+              >
+                CSP Checker
+              </a>
+              <a
+                href="/tools/wcag-checker"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/tools/wcag-checker');
+                }}
+                className="hover:text-white"
+              >
+                WCAG Checker
+              </a>
+              <a
+                href="/tools/gdpr-scanner"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/tools/gdpr-scanner');
+                }}
+                className="hover:text-white"
+              >
+                GDPR Scanner
+              </a>
+              <a
+                href="/tools/seo-audit"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo('/tools/seo-audit');
+                }}
+                className="hover:text-white"
+              >
+                SEO Audit
+              </a>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
-            <a
-              href="/benchmark"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/benchmark');
-              }}
-              className="hover:text-white"
-            >
-              2026 Benchmark
-            </a>
-            <a
-              href="/tools/csp-checker"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/tools/csp-checker');
-              }}
-              className="hover:text-white"
-            >
-              CSP Checker
-            </a>
-            <a
-              href="/tools/wcag-checker"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/tools/wcag-checker');
-              }}
-              className="hover:text-white"
-            >
-              WCAG Checker
-            </a>
-            <a
-              href="/tools/gdpr-scanner"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/tools/gdpr-scanner');
-              }}
-              className="hover:text-white"
-            >
-              GDPR Scanner
-            </a>
-            <a
-              href="/tools/seo-audit"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateTo('/tools/seo-audit');
-              }}
-              className="hover:text-white"
-            >
-              SEO Audit
-            </a>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-900 pt-4 text-[11px] text-slate-500">
+            <span className="font-semibold text-slate-400">Fix Guides &amp; Alternatives:</span>
+            {Object.values(FIX_GUIDES).map((guide) => (
+              <a
+                key={guide.path}
+                href={guide.path}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo(guide.path);
+                }}
+                className="hover:text-slate-300"
+              >
+                {guide.badge}
+              </a>
+            ))}
           </div>
         </div>
       </footer>

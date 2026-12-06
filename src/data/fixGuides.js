@@ -19,8 +19,8 @@ export const FIX_GUIDES = {
     ],
     snippets: [
       {
-        title: 'Option A: Webflow Head Code (Meta CSP)',
-        description: 'Paste inside Webflow Project Settings → Custom Code → Head Code:',
+        title: 'Option A: Webflow Head Code (Client-Side Meta Fallback)',
+        description: 'For a quick baseline in Webflow Project Settings → Custom Code → Head Code (note: HTTP response header scanners require Option B below):',
         code: `<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://cdn.prod.website-files.com; script-src 'self' 'unsafe-inline' https://cdn.prod.website-files.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com;">`,
       },
       {
@@ -283,13 +283,13 @@ add_header Content-Security-Policy "frame-ancestors 'self';" always;`,
     title: 'SiteShield Pro vs MyWebAudit: Faster Audits, Transparent $49/mo Pricing',
     seoTitle: 'Best MyWebAudit Alternative for Web Agencies ($49/mo White-Label) — SiteShield Pro',
     seoDescription:
-      'Compare SiteShield Pro vs MyWebAudit: 3-second automated 4-pillar audits, embeddable lead widget, and instant white-label HTML/PDF reports.',
+      'Compare SiteShield Pro vs MyWebAudit: fast automated 4-pillar audits, embeddable lead widget, and instant white-label HTML/PDF reports.',
     subtitle:
-      'Stop paying $100+/mo or manually filling out audit questionnaires. SiteShield Pro runs a live 3-second automated 4-pillar scan and generates client-ready white-label reports immediately.',
+      'Stop paying $100+/mo or manually filling out audit questionnaires. SiteShield Pro runs a fast automated 4-pillar scan and generates client-ready white-label reports immediately.',
     placeholder: 'https://your-client-site.com',
-    ctaLabel: 'Run 3-Second Audit',
+    ctaLabel: 'Run Live Audit',
     checklist: [
-      'Instant 3-second live URL scan (no manual checklist filling)',
+      'Fast automated live URL scan (no manual checklist filling)',
       'Transparent $49/mo Pro & $149/mo Scale pricing',
       'Shareable /r/:id public links & 90+ Verified Embed Badge',
       'Built-in Lead Widget + Captured Leads CRM table',

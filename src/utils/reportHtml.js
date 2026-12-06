@@ -24,7 +24,8 @@ function severityBadge(severity) {
 }
 
 export function buildWhiteLabelReportHtml(report, settings) {
-  const brandColor = settings?.brandColor || '#6366f1';
+  const rawColor = typeof settings?.brandColor === 'string' ? settings.brandColor.trim() : '';
+  const brandColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor.toLowerCase() : '#6366f1';
   const agencyName = escapeHtml(settings?.agencyName || 'SiteShield Pro');
   const contactEmail = escapeHtml(settings?.contactEmail || 'support@siteshield.pro');
   const scannedDate = new Date(report.scannedAt).toLocaleString();
@@ -38,11 +39,11 @@ export function buildWhiteLabelReportHtml(report, settings) {
 
   const categoryCards = categories
     .map((cat) => {
-      const val = report.scores?.[cat.key] ?? 0;
+      const val = Number(report.scores?.[cat.key] ?? 0);
       return `
         <div style="border:1px solid #e2e8f0;border-radius:12px;padding:16px;background:#ffffff;">
-          <div style="font-size:12px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">${cat.label}</div>
-          <div style="font-size:28px;font-weight:800;color:${scoreColor(val)};margin-top:6px;">${val}<span style="font-size:14px;color:#94a3b8;font-weight:500;">/100</span></div>
+          <div style="font-size:12px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(cat.label)}</div>
+          <div style="font-size:28px;font-weight:800;color:${scoreColor(val)};margin-top:6px;">${escapeHtml(val)}<span style="font-size:14px;color:#94a3b8;font-weight:500;">/100</span></div>
         </div>
       `;
     })
@@ -96,7 +97,7 @@ export function buildWhiteLabelReportHtml(report, settings) {
       </div>
       <div style="background:rgba(255,255,255,0.16);padding:14px 22px;border-radius:12px;text-align:center;">
         <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;opacity:0.9;">Overall Score</div>
-        <div style="font-size:36px;font-weight:800;line-height:1.1;">${report.overallScore}</div>
+        <div style="font-size:36px;font-weight:800;line-height:1.1;">${escapeHtml(report.overallScore)}</div>
       </div>
     </div>
 
@@ -105,10 +106,10 @@ export function buildWhiteLabelReportHtml(report, settings) {
     </div>
 
     <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:14px 18px;margin-bottom:20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;font-size:13px;color:#334155;">
-      <span><strong>HTTP Status:</strong> ${report.httpStatus}</span>
-      <span><strong>Response Time:</strong> ${report.responseTimeMs} ms</span>
+      <span><strong>HTTP Status:</strong> ${escapeHtml(report.httpStatus)}</span>
+      <span><strong>Response Time:</strong> ${escapeHtml(report.responseTimeMs)} ms</span>
       <span><strong>HTTPS:</strong> ${report.isHttps ? 'Enabled' : 'Disabled'}</span>
-      <span><strong>Findings:</strong> ${report.counts?.critical ?? 0} Critical, ${report.counts?.warning ?? 0} Warnings, ${report.counts?.pass ?? 0} Passed</span>
+      <span><strong>Findings:</strong> ${escapeHtml(report.counts?.critical ?? 0)} Critical, ${escapeHtml(report.counts?.warning ?? 0)} Warnings, ${escapeHtml(report.counts?.pass ?? 0)} Passed</span>
     </div>
 
     <h2 style="font-size:18px;font-weight:700;margin:24px 0 12px;">Prioritized Audit Findings</h2>

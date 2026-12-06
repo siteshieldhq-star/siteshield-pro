@@ -30,7 +30,10 @@ import {
 import { downloadWhiteLabelReport, printWhiteLabelReport } from '../utils/reportHtml.js';
 
 function escapeCsvCell(value) {
-  const str = String(value ?? '');
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -123,6 +126,7 @@ export default function Dashboard({
   onRunScan,
   scanning,
   scanError,
+  scanErrorCode,
   onDeleteSite,
   settings,
   usage,
@@ -145,6 +149,12 @@ export default function Dashboard({
   const [formSettings, setFormSettings] = useState(settings);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
+  const [settingsErrorMsg, setSettingsErrorMsg] = useState('');
+
+  const isFreePlan = (settings?.plan || 'free') === 'free';
+  const isScalePlan = settings?.plan === 'scale';
+  const publicWidgetId = settings?.widgetId || 'default';
+  const siteOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://siteshield-pro.onrender.com';
 
   useEffect(() => {
     setFormSettings(settings);
@@ -200,10 +210,20 @@ export default function Dashboard({
     e.preventDefault();
     setSavingSettings(true);
     setSettingsSavedMsg('');
-    await onSaveSettings(formSettings);
-    setSavingSettings(false);
-    setSettingsSavedMsg('White-label settings saved.');
-    setTimeout(() => setSettingsSavedMsg(''), 3000);
+    setSettingsErrorMsg('');
+    try {
+      const result = await onSaveSettings(formSettings);
+      if (result && !result.ok) {
+        setSettingsErrorMsg(result.error || 'Could not save settings.');
+        return;
+      }
+      setSettingsSavedMsg('White-label settings saved.');
+      setTimeout(() => setSettingsSavedMsg(''), 3000);
+    } catch (err) {
+      setSettingsErrorMsg(err?.message || 'Network error while saving settings.');
+    } finally {
+      setSavingSettings(false);
+    }
   };
 
   return (
@@ -286,9 +306,22 @@ export default function Dashboard({
       </div>
 
       {scanError && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{scanError}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{scanError}</span>
+          </div>
+          {scanErrorCode === 'PLAN_LIMIT_REACHED' && (
+            <button
+              type="button"
+              onClick={() => onCheckout('pro')}
+              disabled={checkoutLoadingPlan === 'pro'}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{checkoutLoadingPlan === 'pro' ? 'Redirecting...' : 'Upgrade to Pro ($49/mo)'}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -299,7 +332,7 @@ export default function Dashboard({
               <div>
                 <div className="flex items-center gap-2">
                   <Code2 className="h-5 w-5 text-indigo-400" />
-                  <h2 className="text-xl font-bold text-white">Embeddable Agency Lead-Gen Widget</h2>
+                  <h1 className="text-xl font-bold text-white">Embeddable Agency Lead-Gen Widget</h1>
                 </div>
                 <p className="mt-1 text-sm text-slate-400">
                   Paste this snippet on your agency homepage or landing page to capture warm client audit leads.
@@ -308,7 +341,7 @@ export default function Dashboard({
               <button
                 type="button"
                 onClick={async () => {
-                  const embedCode = `<div id="siteshield-audit-widget" data-key="${workspaceKey || 'default'}"></div>\n<script src="https://siteshield-pro.onrender.com/widget.js" async></script>`;
+                  const embedCode = `<div id="siteshield-audit-widget" data-widget="${publicWidgetId}"></div>\n<script src="${siteOrigin}/widget.js" async></script>`;
                   try {
                     await navigator.clipboard.writeText(embedCode);
                     setWidgetCopied(true);
@@ -334,12 +367,12 @@ export default function Dashboard({
             </div>
 
             <pre className="mt-4 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-indigo-200">
-              <code>{`<div id="siteshield-audit-widget" data-key="${workspaceKey || 'default'}"></div>\n<script src="https://siteshield-pro.onrender.com/widget.js" async></script>`}</code>
+              <code>{`<div id="siteshield-audit-widget" data-widget="${publicWidgetId}"></div>\n<script src="${siteOrigin}/widget.js" async></script>`}</code>
             </pre>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-6">
-            <h3 className="text-lg font-bold text-white">Captured Leads ({leads.length})</h3>
+            <h2 className="text-lg font-bold text-white">Captured Leads ({leads.length})</h2>
             <p className="mt-1 text-xs text-slate-400">
               Prospects who ran an audit via your embedded widget appear here automatically.
             </p>
@@ -353,7 +386,7 @@ export default function Dashboard({
               <div className="mt-4 rounded-xl border border-dashed border-slate-800 bg-slate-950/50 p-8 text-center text-sm text-slate-400">
                 No widget leads captured yet. Embed the snippet above or test{' '}
                 <a
-                  href={`/embed?key=${encodeURIComponent(workspaceKey || 'default')}`}
+                  href={`/embed?widget=${encodeURIComponent(publicWidgetId)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="font-semibold text-indigo-400 hover:underline"
@@ -408,7 +441,7 @@ export default function Dashboard({
         sites.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-12 text-center">
             <Globe className="mx-auto h-10 w-10 text-slate-600" />
-            <h3 className="mt-4 text-lg font-semibold text-white">No scanned sites yet</h3>
+            <h1 className="mt-4 text-lg font-semibold text-white">No scanned sites yet</h1>
             <p className="mt-1 text-sm text-slate-400">Enter any URL above to run your first live compliance audit.</p>
           </div>
         ) : (
@@ -429,27 +462,27 @@ export default function Dashboard({
                   return (
                     <div
                       key={site.id}
-                      onClick={() => onSelectSite(site.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') onSelectSite(site.id);
-                      }}
-                      className={`group cursor-pointer rounded-2xl border p-4 transition ${
+                      className={`group rounded-2xl border p-4 transition ${
                         isActive
                           ? 'border-indigo-500/60 bg-slate-900 shadow-lg shadow-indigo-950/30'
                           : 'border-slate-800/90 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/80'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold text-white">{site.hostname}</div>
-                          <div className="mt-0.5 truncate text-xs text-slate-400">{site.url}</div>
+                      <button
+                        type="button"
+                        onClick={() => onSelectSite(site.id)}
+                        className="w-full text-left focus:outline-none"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold text-white">{site.hostname}</div>
+                            <div className="mt-0.5 truncate text-xs text-slate-400">{site.url}</div>
+                          </div>
+                          <div className={`shrink-0 rounded-xl border px-2.5 py-1 text-sm font-bold ${tone.ring} ${tone.text}`}>
+                            {site.overallScore}
+                          </div>
                         </div>
-                        <div className={`shrink-0 rounded-xl border px-2.5 py-1 text-sm font-bold ${tone.ring} ${tone.text}`}>
-                          {site.overallScore}
-                        </div>
-                      </div>
+                      </button>
 
                       <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1">
@@ -462,10 +495,8 @@ export default function Dashboard({
                           <button
                             type="button"
                             title="Delete report"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteSite(site.id);
-                            }}
+                            aria-label={`Delete ${site.hostname} report`}
+                            onClick={() => onDeleteSite(site.id)}
                             className="rounded-md p-1 text-slate-500 transition hover:bg-rose-500/10 hover:text-rose-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -480,22 +511,24 @@ export default function Dashboard({
 
             {/* Detailed Report View */}
             {activeReport && (
-              <main className="space-y-6 lg:col-span-8">
+              <section className="space-y-6 lg:col-span-8">
                 {/* Report Header Card */}
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
                   <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <h1 className="truncate text-2xl font-bold text-white">{activeReport.hostname}</h1>
-                        <a
-                          href={activeReport.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-slate-400 hover:text-indigo-400"
-                          title="Open live URL"
-                        >
-                          <ExternalLink className="h-4 w-4" />
-                        </a>
+                        {/^https?:\/\//i.test(activeReport.url || '') && (
+                          <a
+                            href={activeReport.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-slate-400 hover:text-indigo-400"
+                            title="Open live URL"
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                          </a>
+                        )}
                       </div>
                       <p className="mt-1 truncate text-sm text-slate-400">{activeReport.pageTitle}</p>
                       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-400">
@@ -568,31 +601,59 @@ export default function Dashboard({
                           </>
                         )}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => downloadSitesCsv(sites)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
-                        title="Download all monitored sites and scores as CSV"
-                      >
-                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
-                        <span>Export CSV</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => printWhiteLabelReport(activeReport, settings)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
-                      >
-                        <Printer className="h-3.5 w-3.5" />
-                        <span>Print / Save PDF</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => downloadWhiteLabelReport(activeReport, settings)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Download White-Label HTML</span>
-                      </button>
+                      {isScalePlan ? (
+                        <button
+                          type="button"
+                          onClick={() => downloadSitesCsv(sites)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                          title="Download all monitored sites and scores as CSV"
+                        >
+                          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                          <span>Export CSV</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onCheckout('scale')}
+                          disabled={checkoutLoadingPlan === 'scale'}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/60 px-3.5 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-700"
+                          title="Bulk CSV export requires the Scale plan"
+                        >
+                          <Lock className="h-3.5 w-3.5 text-amber-400" />
+                          <span>Export CSV (Scale)</span>
+                        </button>
+                      )}
+
+                      {!isFreePlan ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => printWhiteLabelReport(activeReport, settings)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            <span>Print / Save PDF</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadWhiteLabelReport(activeReport, settings)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>Download White-Label HTML</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onCheckout('pro')}
+                          disabled={checkoutLoadingPlan === 'pro'}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+                        >
+                          <Lock className="h-3.5 w-3.5" />
+                          <span>{checkoutLoadingPlan === 'pro' ? 'Redirecting...' : 'Unlock White-Label PDF/HTML ($49/mo)'}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -646,7 +707,7 @@ export default function Dashboard({
                 {/* SiteShield 90+ Verified Embeddable Badge */}
                 {(() => {
                   const isVerified90 = (activeReport.overallScore ?? 0) >= 90;
-                  const badgeSnippet = `<a href="https://siteshield-pro.onrender.com" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;background:#0f172a;border:1px solid #10b981;color:#ecfdf5;font-family:system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;text-decoration:none;"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:#10b981;"></span>Audited by SiteShield Pro — 90+ Verified</a>`;
+                  const badgeSnippet = `<a href="${siteOrigin}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;background:#0f172a;border:1px solid #10b981;color:#ecfdf5;font-family:system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;text-decoration:none;"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:#10b981;"></span>Audited by SiteShield Pro — 90+ Verified</a>`;
 
                   return (
                     <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5">
@@ -654,7 +715,7 @@ export default function Dashboard({
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
                             <Award className={`h-4 w-4 ${isVerified90 ? 'text-emerald-400' : 'text-amber-400'}`} />
-                            <h3 className="text-sm font-bold text-white">SiteShield 90+ Verified Badge</h3>
+                            <h2 className="text-sm font-bold text-white">SiteShield 90+ Verified Badge</h2>
                             <span
                               className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                                 isVerified90
@@ -811,7 +872,7 @@ export default function Dashboard({
                     })
                   )}
                 </div>
-              </main>
+              </section>
             )}
           </div>
         )
@@ -822,12 +883,32 @@ export default function Dashboard({
             onSubmit={handleSettingsSubmit}
             className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-7"
           >
-            <div>
-              <h2 className="text-xl font-bold text-white">White-Label Agency Branding</h2>
-              <p className="mt-1 text-sm text-slate-400">
-                Customize how exported HTML &amp; PDF client reports appear to your clients.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-bold text-white">White-Label Agency Branding</h1>
+                <p className="mt-1 text-sm text-slate-400">
+                  Customize how exported HTML &amp; PDF client reports appear to your clients.
+                </p>
+              </div>
+              {isFreePlan && (
+                <button
+                  type="button"
+                  onClick={() => onCheckout('pro')}
+                  disabled={checkoutLoadingPlan === 'pro'}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>{checkoutLoadingPlan === 'pro' ? 'Redirecting...' : 'Upgrade to Pro ($49/mo)'}</span>
+                </button>
+              )}
             </div>
+
+            {isFreePlan && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+                Customizing white-label branding requires the <strong>Pro ($49/mo)</strong> or{' '}
+                <strong>Scale ($149/mo)</strong> plan.
+              </div>
+            )}
 
             <div className="space-y-4">
               <div>
@@ -871,9 +952,12 @@ export default function Dashboard({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-300">Brand Accent Color</label>
+                <label htmlFor="brandColor" className="block text-sm font-medium text-slate-300">
+                  Brand Accent Color
+                </label>
                 <div className="mt-2 flex flex-wrap items-center gap-3">
                   <input
+                    id="brandColor"
                     type="color"
                     value={formSettings.brandColor || '#6366f1'}
                     onChange={(e) => setFormSettings({ ...formSettings, brandColor: e.target.value })}
@@ -896,16 +980,17 @@ export default function Dashboard({
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <button
                 type="submit"
-                disabled={savingSettings}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-60"
+                disabled={savingSettings || isFreePlan}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {savingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 <span>Save White-Label Settings</span>
               </button>
               {settingsSavedMsg && <span className="text-sm font-medium text-emerald-400">{settingsSavedMsg}</span>}
+              {settingsErrorMsg && <span className="text-sm font-medium text-rose-400">{settingsErrorMsg}</span>}
             </div>
           </form>
 
@@ -960,7 +1045,14 @@ export default function Dashboard({
                       key={p}
                       type="button"
                       disabled={active || checkoutLoadingPlan === p}
-                      onClick={() => onCheckout(p)}
+                      onClick={() => {
+                        if (p === 'free' && settings.plan !== 'free') {
+                          if (!window.confirm('Downgrade this workspace back to the Free plan (3 audits/month)?')) {
+                            return;
+                          }
+                        }
+                        onCheckout(p);
+                      }}
                       className={`rounded-xl py-2 text-xs font-semibold uppercase transition ${
                         active
                           ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300'

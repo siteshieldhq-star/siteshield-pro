@@ -71,6 +71,7 @@ export default function FixGuidePage({
             <Globe className="h-5 w-5 shrink-0 text-slate-500" />
             <input
               type="text"
+              aria-label="Website URL to audit"
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder={guide.placeholder}

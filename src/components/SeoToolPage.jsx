@@ -49,14 +49,14 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;`,
         platform: 'Webflow (Cloudflare Worker / Meta)',
         language: 'html',
         description:
-          'Webflow does not expose raw HTTP response headers natively. Use Cloudflare Transform Rules or add a baseline meta CSP in Project Settings → Custom Code → Head Code:',
+          'Webflow does not expose raw HTTP response headers natively. Configure a Cloudflare Response Header Transform Rule for full HTTP CSP enforcement (recommended), or use this meta fallback in Head Code:',
         code: `<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://cdn.prod.website-files.com; script-src 'self' 'unsafe-inline' https://cdn.prod.website-files.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com;">`,
       },
       {
         platform: 'Shopify (theme.liquid / Cloudflare)',
         language: 'html',
         description:
-          'Add to <head> in layout/theme.liquid (or configure via Cloudflare O2O) while whitelisting Shopify CDN & checkout assets:',
+          'For full HTTP header CSP enforcement on Shopify, configure via Cloudflare O2O; alternatively, add a baseline meta policy in layout/theme.liquid:',
         code: `<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://cdn.shopify.com; script-src 'self' 'unsafe-inline' https://cdn.shopify.com https://monorail-edge.shopifysvc.com; style-src 'self' 'unsafe-inline' https://cdn.shopify.com; img-src 'self' data: https://cdn.shopify.com https:;">`,
       },
     ],
@@ -120,7 +120,7 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;`,
     checklist: [
       'Checks for discoverable Privacy Policy / GDPR notice links',
       'Detects Cookie Consent / CMP indicators (Cookiebot, OneTrust, Complianz)',
-      'Flags third-party tracking scripts (GA4, Meta Pixel, Hotjar) loaded pre-consent',
+      'Detects third-party tracking scripts (GA4, Meta Pixel, Hotjar) in HTML',
       'Checks Referrer-Policy & HTTPS transport privacy',
     ],
     snippets: [
@@ -283,6 +283,7 @@ export default function SeoToolPage({
             <Globe className="h-5 w-5 shrink-0 text-slate-500" />
             <input
               type="text"
+              aria-label="Website URL to audit"
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder={tool.placeholder}
@@ -383,7 +384,7 @@ export default function SeoToolPage({
               Export Branded White-Label PDF Reports ($49/mo)
             </h2>
             <p className="mt-2 text-sm text-slate-300">
-              Upgrade to Pro to run 50 client audits/month, customize reports with your agency logo &amp; brand
+              Upgrade to Pro to run 50 client audits/month, customize reports with your agency name &amp; brand
               color, and close security + accessibility retainers faster.
             </p>
           </div>

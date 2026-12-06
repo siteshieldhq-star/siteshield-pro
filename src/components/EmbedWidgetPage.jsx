@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, ExternalLink, Globe, Loader2, Mail, ShieldCheck } from 'lucide-react';
 
 function scoreColor(score) {
@@ -8,20 +8,36 @@ function scoreColor(score) {
 }
 
 export default function EmbedWidgetPage() {
-  const [workspaceKey] = useState(() => {
+  const [widgetId] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      return params.get('key') || 'default';
+      return params.get('widget') || params.get('key') || 'default';
     } catch {
       return 'default';
     }
   });
 
+  const [widgetConfig, setWidgetConfig] = useState({ agencyName: '', brandColor: '#6366f1', plan: 'free' });
   const [url, setUrl] = useState('');
   const [leadEmail, setLeadEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/public/widget-config?widget=${encodeURIComponent(widgetId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) setWidgetConfig(data);
+      })
+      .catch(() => {
+        // Ignore config fetch error; fall back to defaults
+      });
+    return () => {
+      active = false;
+    };
+  }, [widgetId]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -35,7 +51,7 @@ export default function EmbedWidgetPage() {
         body: JSON.stringify({
           url: url.trim(),
           leadEmail: leadEmail.trim(),
-          workspaceKey,
+          widgetId,
         }),
       });
       const data = await res.json();
@@ -198,7 +214,7 @@ export default function EmbedWidgetPage() {
         )}
       </div>
 
-      {result?.plan !== 'scale' && (
+      {(result?.plan || widgetConfig.plan) !== 'scale' && (
         <div className="mt-3 text-center text-[11px] text-slate-500">
           Powered by{' '}
           <a

@@ -212,8 +212,13 @@ function normalizeAnalytics(raw) {
   };
 }
 
+function generateWidgetId() {
+  return `wid_${randomBytes(6).toString('hex')}`;
+}
+
 function createDefaultWorkspace(overrides = {}) {
   return {
+    widgetId: overrides.widgetId || generateWidgetId(),
     settings: { ...DEFAULT_SETTINGS, ...(overrides.settings || {}) },
     monthlyScans: overrides.monthlyScans || { month: currentMonthKey(), count: 0 },
     sites: Array.isArray(overrides.sites) ? overrides.sites : SEED_SITES,
@@ -273,6 +278,12 @@ function readDb() {
     parsed.analytics = createDefaultAnalytics();
     dirty = true;
   }
+  for (const ws of Object.values(parsed.workspaces)) {
+    if (ws && typeof ws === 'object' && !ws.widgetId) {
+      ws.widgetId = generateWidgetId();
+      dirty = true;
+    }
+  }
   if (dirty) {
     writeFileSync(DB_PATH, JSON.stringify(parsed, null, 2), 'utf8');
   }
@@ -309,6 +320,20 @@ function resolveWorkspaceKey(db, workspaceKey) {
 export function validateWorkspaceKey(workspaceKey) {
   const db = readDb();
   return resolveWorkspaceKey(db, workspaceKey);
+}
+
+export function resolveWorkspaceByWidgetId(widgetId) {
+  const db = readDb();
+  if (typeof widgetId !== 'string' || !widgetId.trim() || widgetId.trim() === 'default') {
+    return 'default';
+  }
+  const target = widgetId.trim();
+  for (const [wsKey, ws] of Object.entries(db.workspaces || {})) {
+    if (ws && ws.widgetId === target) {
+      return wsKey;
+    }
+  }
+  throw new InvalidWorkspaceKeyError('Invalid or unknown widget ID.');
 }
 
 export function hasProcessedStripeEvent(eventId) {
@@ -403,6 +428,7 @@ export function getPublicReport(publicId) {
           agencyName: settings.agencyName,
           brandColor: settings.brandColor,
           contactEmail: settings.contactEmail,
+          customDomain: settings.customDomain,
           plan: settings.plan,
         },
       };
@@ -450,7 +476,8 @@ export function deleteSite(id, workspaceKey = 'default') {
 export function getSettings(workspaceKey = 'default') {
   const db = readDb();
   const key = resolveWorkspaceKey(db, workspaceKey);
-  return { ...DEFAULT_SETTINGS, ...(db.workspaces[key].settings || {}) };
+  const ws = db.workspaces[key];
+  return { ...DEFAULT_SETTINGS, ...(ws.settings || {}), widgetId: ws.widgetId };
 }
 
 export function updateSettings(patch, workspaceKey = 'default') {
@@ -521,6 +548,7 @@ export function createLicenseWorkspace(plan, customerEmail = '') {
   const cleanEmail = typeof customerEmail === 'string' ? customerEmail.trim() : '';
 
   db.workspaces[workspaceKey] = {
+    widgetId: generateWidgetId(),
     settings: {
       ...DEFAULT_SETTINGS,
       contactEmail: cleanEmail || DEFAULT_SETTINGS.contactEmail,
@@ -528,6 +556,7 @@ export function createLicenseWorkspace(plan, customerEmail = '') {
     },
     monthlyScans: { month: currentMonthKey(), count: 0 },
     sites: [],
+    leads: [],
     createdAt: new Date().toISOString(),
     customerEmail: cleanEmail,
   };
@@ -535,7 +564,8 @@ export function createLicenseWorkspace(plan, customerEmail = '') {
   writeDb(db);
   return {
     workspaceKey,
-    settings: db.workspaces[workspaceKey].settings,
+    widgetId: db.workspaces[workspaceKey].widgetId,
+    settings: { ...db.workspaces[workspaceKey].settings, widgetId: db.workspaces[workspaceKey].widgetId },
     usage: getWorkspaceUsage(workspaceKey),
   };
 }
@@ -553,7 +583,8 @@ export function activateWorkspace(key) {
   const { used, limit, month } = buildUsage(ws);
   return {
     workspaceKey: trimmed,
-    settings: { ...DEFAULT_SETTINGS, ...(ws.settings || {}) },
+    widgetId: ws.widgetId,
+    settings: { ...DEFAULT_SETTINGS, ...(ws.settings || {}), widgetId: ws.widgetId },
     usage: { used, limit, month },
   };
 }
@@ -578,7 +609,11 @@ export function recordPageView({ path = '/', visitorHash = '' } = {}) {
     scans: Number(existingDay.scans) || 0,
   };
 
-  analytics.paths[normalizedPath] = (Number(analytics.paths[normalizedPath]) || 0) + 1;
+  if (Object.prototype.hasOwnProperty.call(analytics.paths, normalizedPath)) {
+    analytics.paths[normalizedPath] = (Number(analytics.paths[normalizedPath]) || 0) + 1;
+  } else if (Object.keys(analytics.paths).length < 200) {
+    analytics.paths[normalizedPath] = 1;
+  }
 
   if (typeof visitorHash === 'string' && visitorHash.trim()) {
     const hash = visitorHash.trim();
